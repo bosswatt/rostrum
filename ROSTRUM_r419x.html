@@ -1,0 +1,2600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light only">
+<title>ROSTRUM r419x · SCRIPT SCENES</title>
+<!--
+  ROSTRUM r419x · SCRIPT SCENES
+  One file, no dependencies. It takes one building script of the game, builds it on the game's own frame, shows it one of six ways, near or far, with words beside it,
+  and saves one standalone page that plays the scene. A saved page takes a place in a story the way a ROSTRUM picture page does (r416, r417): same names, same chain.
+  Pictures are cut in ROSTRUM r417. This file does scripts only.
+
+  HOW IT IS PUT TOGETHER
+    id="works"    everything that builds a script: the game's frame, lifted unchanged from Murmur-R8-Dev.html as PIRANESI SOLDOZER carries it; NIGHT; BUILDER; COLOURS.
+    id="player"   THE STAGE: the page and the play. Written out whole into every saved page, with the works.
+    id="next"     where a page goes when it is over: ROSTRUM r417's, unchanged. Written into every page that has a place in a story.
+    id="cockpit"  this tool's own buttons.
+-->
+<style id="rs-css">
+:root{
+  --bg:#F5F5F0; --ink:#1A1A1A; --sec:#555555; --meta:#888888;
+  --inset:#E8E8E4; --line:#CCCCCC; --heavy:#1A1A1A;
+  --ok:#1F7A33; --err:#B3261E; --amber:#B45309;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+html,body{height:100%;background:var(--bg);overflow:hidden;}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);}
+.hidden{display:none !important;}
+#app{position:fixed;left:0;top:0;right:0;bottom:0;display:flex;flex-direction:column;background:var(--bg);}
+#top{flex:0 0 auto;display:flex;align-items:center;gap:10px;border-bottom:3px solid var(--heavy);padding:0 6px 0 12px;height:46px;}
+#top h1{font-size:17px;letter-spacing:0.06em;white-space:nowrap;}
+#status{flex:1 1 auto;min-width:0;font-size:12px;font-weight:700;letter-spacing:0.06em;color:var(--sec);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;}
+#helpBtn{flex:0 0 auto;min-height:36px;min-width:44px;padding:4px 12px;position:relative;}
+#helpBtn::after{content:"";position:absolute;left:-8px;right:-6px;top:-10px;bottom:-10px;}
+#main{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;}
+#stageBox{position:relative;flex:0 0 auto;height:42vh;max-height:100vw;background:#000000;overflow:hidden;}
+#stageBox.play{position:fixed;left:0;top:0;right:0;bottom:0;height:auto;max-height:none;z-index:50;}
+#rs-host{position:absolute;left:0;top:0;right:0;bottom:0;overflow:hidden;background:#000000;touch-action:manipulation;-webkit-user-select:none;user-select:none;cursor:default;}
+#stageBox.pickable #rs-host{cursor:pointer;}
+#sim{display:none;}
+#stageSay{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;color:#F5F5F0;font-size:13px;font-weight:700;letter-spacing:0.08em;padding:0 16px;line-height:1.5;pointer-events:none;}
+#stageSay.err{color:#FFB4AB;}
+.corner{position:absolute;top:8px;right:8px;min-height:56px;min-width:84px;padding:0 14px;border:2px solid #F5F5F0;background:#1A1A1A;color:#FFFFFF;font:inherit;font-size:13px;font-weight:700;letter-spacing:0.08em;cursor:pointer;border-radius:0;z-index:3;}
+.corner:active{background:#555555;}
+#stageBox.play #playBtn, #stageBox:not(.play) #closeBtn{display:none;}
+#work{position:absolute;left:0;right:0;bottom:0;height:6px;background:#1A1A1A;overflow:hidden;display:none;}
+#work.on{display:block;}
+#work i{display:block;height:100%;width:40%;background:#F5F5F0;animation:work 1.1s linear infinite;}
+@keyframes work{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+#tray{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;border-top:3px solid var(--heavy);background:var(--bg);}
+#tabs{flex:0 0 auto;display:flex;border-bottom:3px solid var(--heavy);}
+#tabs button{flex:1 1 0;min-width:0;min-height:56px;border:0;border-right:2px solid var(--heavy);background:var(--inset);color:var(--ink);font:inherit;font-size:11.5px;font-weight:700;letter-spacing:0.03em;cursor:pointer;border-radius:0;padding:0 1px;}
+#tabs button:last-child{border-right:0;}
+#tabs button[aria-selected="true"]{background:var(--ink);color:#FFFFFF;}
+#tabs button i{display:block;font-style:normal;font-size:9.5px;letter-spacing:0.02em;color:var(--meta);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#tabs button[aria-selected="true"] i{color:#CCCCCC;}
+.pane{flex:1 1 auto;min-height:0;overflow-y:auto;padding:8px 10px 10px;display:none;touch-action:pan-y;}
+.pane.on{display:block;}
+.hint{font-size:12px;font-weight:700;letter-spacing:0.06em;color:var(--sec);line-height:1.4;margin-bottom:7px;min-height:17px;overflow-wrap:anywhere;}
+.hint b{color:var(--ink);}
+.hint.warn{color:var(--amber);}
+.hint.bad{color:var(--err);}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch;margin-bottom:6px;}
+.row.even > *{flex:1 1 0;min-width:0;}
+.row.two > *{flex:1 1 calc(50% - 3px);min-width:0;}
+.row.tight{align-items:center;}
+.row.nowrap{flex-wrap:nowrap;}
+button.b{min-height:56px;padding:6px 10px;border:2px solid var(--heavy);background:var(--inset);color:var(--ink);font:inherit;font-size:13px;font-weight:700;letter-spacing:0.06em;cursor:pointer;border-radius:0;text-align:center;line-height:1.25;}
+button.b:active{background:#555555;color:#FFFFFF;}
+button.b.go, button.b[aria-pressed="true"]{background:var(--ink);color:#FFFFFF;}
+button.b .sub{display:block;font-size:10.5px;font-weight:600;letter-spacing:0.03em;color:var(--sec);margin-top:3px;line-height:1.3;text-transform:none;}
+button.b.go .sub, button.b[aria-pressed="true"] .sub{color:#CCCCCC;}
+button.b:active .sub{color:#FFFFFF;}
+button.b.armed{background:var(--err);border-color:var(--err);color:#FFFFFF;}
+button.b:disabled{opacity:0.4;cursor:default;}
+button.b.ok{outline:3px solid var(--ok);outline-offset:-5px;}
+button.b.no{outline:3px solid var(--err);outline-offset:-5px;}
+.lab{flex:0 0 auto;font-size:12px;font-weight:700;letter-spacing:0.08em;color:var(--sec);}
+.fld{flex:1 1 80px;min-width:0;min-height:56px;padding:0 10px;border:2px solid var(--heavy);background:#FFFFFF;color:var(--ink);font:inherit;font-size:16px;border-radius:0;}
+.fld.two{flex:0 0 64px;text-align:center;font-variant-numeric:tabular-nums;}
+.fld.bad{border-color:var(--err);}
+textarea.fld{padding:8px 10px;line-height:1.35;resize:none;width:100%;flex:1 1 100%;}
+#src{height:92px;font-family:ui-monospace,Menlo,Consolas,"Roboto Mono",monospace;font-size:16px;white-space:pre;overflow:auto;}
+#line{height:64px;}
+#lines{list-style:none;margin-bottom:6px;}
+#lines li{display:flex;align-items:stretch;border:2px solid var(--heavy);border-bottom-width:0;background:#FFFFFF;min-height:56px;cursor:pointer;}
+#lines li:last-child{border-bottom-width:2px;}
+#lines li b{flex:0 0 40px;display:flex;align-items:center;justify-content:center;background:var(--inset);border-right:2px solid var(--heavy);font-size:13px;font-variant-numeric:tabular-nums;}
+#lines li span{flex:1 1 auto;min-width:0;padding:8px 10px;font-size:14px;line-height:1.35;align-self:center;overflow-wrap:anywhere;}
+#lines li.cur{background:var(--inset);}
+#lines li.turn{border-top:6px solid var(--ink);}
+#lines li.turn b::before{content:"\25B2";font-size:8px;margin-right:3px;}
+.sws{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:6px;}
+.sw{position:relative;min-height:56px;border:2px solid var(--heavy);border-radius:0;cursor:pointer;padding:0;}
+.sw[aria-pressed="true"]{outline:4px solid var(--ink);outline-offset:2px;}
+.sw i{position:absolute;left:0;right:0;bottom:0;background:#1A1A1A;color:#FFFFFF;font-style:normal;font-size:9.5px;font-weight:700;letter-spacing:0.04em;line-height:15px;text-align:center;white-space:nowrap;overflow:hidden;}
+.sw.none{background:repeating-linear-gradient(45deg,#FFFFFF 0 6px,#E8E8E4 6px 12px);}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:6px;}
+.chip{flex:0 0 56px;min-height:56px;border:2px solid var(--heavy);}
+.chipSay{flex:1 1 auto;min-width:0;font-size:12px;font-weight:700;letter-spacing:0.06em;color:var(--ink);line-height:1.35;}
+.chipSay small{display:block;font-size:11px;font-weight:600;letter-spacing:0.03em;color:var(--sec);}
+.grid4 button.b{padding:4px 2px;font-size:11.5px;letter-spacing:0.03em;}
+#sheet{position:fixed;left:0;top:0;right:0;bottom:0;z-index:80;background:var(--bg);display:flex;flex-direction:column;}
+#sheet .hd{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;border-bottom:3px solid var(--heavy);padding:0 6px 0 12px;height:60px;font-weight:700;letter-spacing:0.08em;}
+#sheet .bd{flex:1 1 auto;overflow-y:auto;padding:12px 14px 30px;font-size:14px;line-height:1.5;color:var(--ink);max-width:760px;overflow-wrap:anywhere;}
+#sheet .bd code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;overflow-wrap:anywhere;word-break:break-word;}
+#sheet .bd p{margin-bottom:10px;}
+#sheet .bd pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;background:var(--inset);border:2px solid var(--line);padding:8px;overflow:auto;margin-bottom:10px;white-space:pre-wrap;}
+@media (min-aspect-ratio: 5/4) and (min-width: 820px){
+  #main{flex-direction:row;}
+  #stageBox{flex:1 1 auto;height:auto;max-height:none;}
+  #tray{flex:0 0 430px;border-top:0;border-left:3px solid var(--heavy);}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <h1>ROSTRUM r419x</h1>
+    <div id="status">SCRIPT SCENES</div>
+    <button type="button" class="b" id="helpBtn" aria-label="How it goes">?</button>
+  </div>
+  <div id="main">
+    <div id="stageBox">
+      <div id="rs-host">
+        <button type="button" class="corner" id="closeBtn" data-rs="own">CLOSE</button>
+      </div>
+      <div id="stageSay">PASTE A SCRIPT TO BEGIN</div>
+      <button type="button" class="corner" id="playBtn">PLAY</button>
+      <div id="work"><i></i></div>
+    </div>
+    <div id="tray">
+      <div id="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="script" aria-selected="true">SCRIPT<i id="tScript">none yet</i></button>
+        <button type="button" role="tab" data-tab="show" aria-selected="false">SHOW<i id="tShow">one</i></button>
+        <button type="button" role="tab" data-tab="words" aria-selected="false">WORDS<i id="tWords">no lines</i></button>
+        <button type="button" role="tab" data-tab="colour" aria-selected="false">COLOUR<i id="tColour">as it is</i></button>
+        <button type="button" role="tab" data-tab="animate" aria-selected="false">ANIMATE<i id="tAnimate">still</i></button>
+        <button type="button" role="tab" data-tab="finish" aria-selected="false">FINISH<i id="tFinish">save</i></button>
+      </div>
+
+      <div class="pane on" id="pScript">
+        <div class="hint" id="hScript">ONE SCRIPT A PAGE. PASTE IT HERE, OR OPEN ITS .TXT.</div>
+        <textarea id="src" class="fld" spellcheck="false" autocomplete="off" autocapitalize="none" autocorrect="off" placeholder="// a script from one of the game's benches: NAME, KNOBS, plan(seed, knobs)" aria-label="the script"></textarea>
+        <div class="row even" style="margin-top:6px">
+          <button type="button" class="b go" id="useBtn">USE THIS SCRIPT<span class="sub">build it on the frame</span></button>
+          <button type="button" class="b" id="openBtn">OPEN .TXT<span class="sub">a saved script</span></button>
+          <button type="button" class="b" id="pasteBtn">PASTE<span class="sub">from the clipboard</span></button>
+        </div>
+        <input type="file" id="file" accept=".txt,.js,text/plain" class="hidden">
+        <div class="row even">
+          <button type="button" class="b" id="overBtn">START OVER<span class="sub">script, words and colours</span></button>
+        </div>
+      </div>
+
+      <div class="pane" id="pShow">
+        <div class="row tight nowrap">
+          <button type="button" class="b" id="viewBtn" style="flex:1 1 0;min-width:0;padding:6px 4px">BY NIGHT<span class="sub">its own lights</span></button>
+          <button type="button" class="b" id="farBtn" style="flex:1 1 0;min-width:0;padding:6px 4px">NEAR<span class="sub">camera in</span></button>
+          <input type="text" id="seed" class="fld" style="flex:1.3 1 0;min-width:0;padding:0 6px" inputmode="numeric" maxlength="10" autocomplete="off" enterkeyhint="done" placeholder="seed" aria-label="the seed of the first lot">
+          <button type="button" class="b" id="seedBtn" style="flex:1 1 0;min-width:0;padding:6px 4px">NEW SEED</button>
+        </div>
+        <div class="row two">
+          <button type="button" class="b" data-show="one" aria-pressed="true">ONE<span class="sub">goes up and stays</span></button>
+          <button type="button" class="b" data-show="one-all" aria-pressed="false">ONE, THEN ALL<span class="sub">the rest come at the turn</span></button>
+          <button type="button" class="b" data-show="all" aria-pressed="false">ALL AT ONCE<span class="sub">each as it is built</span></button>
+          <button type="button" class="b" data-show="all-one" aria-pressed="false">ALL, THEN ONE<span class="sub">they go at the turn</span></button>
+          <button type="button" class="b" data-show="pan-across" aria-pressed="false">PAN ACROSS<span class="sub">load, then pan level</span></button>
+          <button type="button" class="b" data-show="pan-up" aria-pressed="false">PAN UP<span class="sub">load, then climb</span></button>
+        </div>
+        <div class="row tight nowrap" id="mostRow">
+          <span class="lab" id="mostLab">UP TO</span>
+          <button type="button" class="b" data-most="7" aria-pressed="false" style="flex:1 1 0">7</button>
+          <button type="button" class="b" data-most="13" aria-pressed="true" style="flex:1 1 0">13</button>
+          <button type="button" class="b" data-most="24" aria-pressed="false" style="flex:1 1 0">24</button>
+          <span class="lab" id="mostLab2">LOTS</span>
+        </div>
+        <div class="hint" id="hShow">SIX WAYS TO SHOW IT. A PAGE PLAYS ONE.</div>
+        <div class="hint" id="hSeed"></div>
+      </div>
+
+      <div class="pane" id="pWords">
+        <div class="hint" id="hWords">ONE LINE AT A TIME. THE READER GOES ON WITH THE PURPLE SQUARE.</div>
+        <textarea id="line" class="fld" placeholder="the next line" enterkeyhint="done" aria-label="a line of words"></textarea>
+        <div class="row even" style="margin-top:6px">
+          <button type="button" class="b go" id="addBtn">ADD LINE</button>
+          <button type="button" class="b hidden" id="delBtn">REMOVE</button>
+          <button type="button" class="b hidden" id="cancelBtn">CANCEL</button>
+        </div>
+        <div class="row tight nowrap hidden" id="turnRow">
+          <button type="button" class="b" id="turnLess" style="flex:0 0 56px" aria-label="the picture changes one line sooner">&minus;</button>
+          <span class="lab" id="turnSay" style="flex:1 1 auto;min-width:0;text-align:center;color:var(--ink)"></span>
+          <button type="button" class="b" id="turnMore" style="flex:0 0 56px" aria-label="the picture changes one line later">+</button>
+        </div>
+        <ol id="lines"></ol>
+      </div>
+
+      <div class="pane" id="pColour">
+        <div class="hint" id="hColour">REPAINT A COLOUR. TAP ONE, HERE OR ON THE PICTURE.</div>
+        <div class="sws" id="swsC"></div>
+        <div id="oneC" class="hidden">
+          <div class="row tight nowrap">
+            <span class="chip" id="chipC"></span>
+            <span class="chipSay" id="sayC"></span>
+            <button type="button" class="b" data-other="1" style="flex:0 0 auto">OTHER COLOUR</button>
+          </div>
+          <div class="sws" id="paints"></div>
+        </div>
+      </div>
+
+      <div class="pane" id="pAnimate">
+        <div class="hint" id="hAnimate">SET A COLOUR MOVING. TAP ONE, HERE OR ON THE PICTURE.</div>
+        <div class="sws" id="swsM"></div>
+        <div id="oneM" class="hidden">
+          <div class="row tight nowrap">
+            <span class="chip" id="chipM"></span>
+            <span class="chipSay" id="sayM"></span>
+            <button type="button" class="b" data-other="1" style="flex:0 0 auto">OTHER COLOUR</button>
+          </div>
+          <div class="grid4" id="motions"></div>
+        </div>
+      </div>
+
+      <div class="pane" id="pFinish">
+        <div class="hint" id="hDone"></div>
+        <div class="row tight">
+          <span class="lab">SCENE</span>
+          <input type="text" id="atScene" class="fld" maxlength="40" placeholder="museum" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="the scene this page belongs to, one word">
+          <span class="lab">PAGE</span>
+          <input type="text" id="atNum" class="fld two" maxlength="2" placeholder="01" inputmode="numeric" autocomplete="off" enterkeyhint="done" aria-label="the number of this page in its scene, 01 to 99">
+        </div>
+        <div class="row even">
+          <button type="button" class="b" id="atMore" aria-pressed="true">MORE PAGES COME<span class="sub">the next number follows</span></button>
+          <button type="button" class="b" id="atLast" aria-pressed="false">LAST PAGE OF THE SCENE<span class="sub">say what comes then</span></button>
+        </div>
+        <div class="row tight hidden" id="atThenRow">
+          <span class="lab">THEN</span>
+          <input type="text" id="atThen" class="fld" maxlength="40" placeholder="the next scene, or nothing" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="the scene that follows this one; empty if the story ends here">
+        </div>
+        <div class="hint" id="hAt"></div>
+        <div class="row even">
+          <button type="button" class="b go" id="saveBtn">SAVE PAGE<span class="sub" id="saveSub"></span></button>
+          <button type="button" class="b" id="copyBtn">COPY PAGE<span class="sub">the HTML, as text</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="sheet" class="hidden">
+  <div class="hd"><span>HOW IT GOES</span><button type="button" class="b" id="sheetClose" style="min-width:96px">CLOSE</button></div>
+  <div class="bd">
+    <p><b>What this is.</b> ROSTRUM r417 cuts a scene out of a picture. This takes a building script of the game instead, builds it on the game's own frame, and saves a page that plays it with words beside it. Both kinds of page take places in the same story.</p>
+    <p><b>1. Script.</b> Paste one script, or open its .txt, and tap USE THIS SCRIPT. Any script that loads in PIRANESI R1.1X or PIRANESI SOLDOZER loads here: NAME, KNOBS, plan(seed, knobs). It is built at its own knobs. One script a page. A script is a program, and a saved page runs it: use scripts you rolled yourself.</p>
+    <p><b>2. Show.</b> Six ways, and a page plays one. ONE: the build goes up a level at a time and stays. ONE, THEN ALL: one goes up; at the turn the same script comes up on the lots round it, nearest first, faster as they go. ALL AT ONCE: every lot comes up as soon as it is built. ALL, THEN ONE: all of them; at the turn they go, the far ones first, and the first is left. In these, every lot has a seed of its own, worked out from the SEED shown, and only lots that show in the picture are built, 7, 13 or 24 at the most.</p>
+    <p><b>Load and pan.</b> PAN ACROSS tiles the ground past every edge of the picture and moves the camera level to the right. PAN UP stacks the build straight above itself, a storey every build-height, and the camera climbs. Both go on without end: there are 7, 13 or 23 different builds, laid so that no two neighbours are the same and the pattern comes round again. Everything is built first; then the camera sets off, and any colour set moving starts with it. The tool does the same to whatever script it is given. A script whose lots join at their edges (the radiator fields) tiles across; a section model like DOLLY stacks, because a lower storey is drawn in front of the one above it, which hides each painted floor behind the walls below.</p>
+    <p><b>Near and far.</b> NEAR is the picture at half scale. FAR takes the camera out: everything is exactly half that size again, and four times as much ground shows. Nothing is built again for it: the same builds, laid out on twice the measure. Two zooms, and a page plays one. BY NIGHT is the build by its own lights (orange and blue, as the frame reads them); BY DAY is the frame's bake.</p>
+    <p><b>3. Words.</b> Type a line, ADD LINE. Tap a line to change or remove it. A page prints one line at a time and waits for the purple square (or SPACE) after each; B goes back. For the two ways that have a turn, the bar over a line marks where the picture changes: move it with the two buttons. The line after the turn prints when the picture is there. A long line is set smaller so that it fits its square.</p>
+    <p><b>4. Colour.</b> The colours of the build, the lights first, twelve at the most. Tap one, there or on the picture, and repaint it: black, white, or another colour of the build. A colour repainted orange or blue becomes a light, since that is how the frame tells its lights.</p>
+    <p><b>5. Animate.</b> The same colours. Tap one and set it moving: the sixteen motions of a picture page. By night, a light that moves takes the light it throws with it. A colour can be repainted and moving at once.</p>
+    <p><b>6. Finish.</b> PLAY shows the page as it will be. FINISH names it: the scene, one word, and the page's number in that scene, and whether more pages of the scene come or this is the last, and then which scene follows. A named page saves as museum03.html and goes on by itself to museum04.html if that is on the site next to it, else to the first page of the scene that follows, else it ends on REPLAY. Leave the name empty for a page by itself.</p>
+    <p><b>What a page costs.</b> A page carries the frame and this stage, about 120 KB, and the script on top of that. It builds its picture when it opens, so the picture comes a moment after the words start, and each further build takes about as long again, up to three at a time.</p>
+    <p><b>For machines.</b> A saved page keeps its scene in <code>window.ROSTRUM.scene</code> (the script is in it, as text), its stage in <code>window.ROSTRUM.stage</code> and, when it has a place, its chain in <code>window.ROSTRUM.chain</code>. A page with a place is named for it and says so in its head: <code>&lt;meta name="chain" content="museum03"&gt;</code>, and <code>&lt;meta name="chain-then" content="outro"&gt;</code> on the last page of a scene. <code>window.ROSTRUM.stage.play(window.ROSTRUM.scene, {onEnd: f})</code> plays it without going on. <code>stage.next()</code> and <code>stage.back()</code> are the purple square and B; <code>stage.at()</code> says where the play is.</p>
+  </div>
+</div>
+
+<canvas id="sim" width="2" height="2"></canvas>
+<script id="works">
+
+// THE WORKS — everything that builds a script, and nothing of the page. This one block runs twice: on the page, and again in each worker (THE STAGE starts them).
+// THE FRAME is lifted from Murmur-R8-Dev.html unchanged (shared engine, voxel core, K kit, compileScript, fabrication, shell extract, paint and bake), exactly as PIRANESI R1.1X
+// and PIRANESI SOLDOZER carry it, so a script is built here the way the game builds it. NIGHT is the SOLDOZER bench's own drawing of the frame's light rule, as the Rollout carries it.
+// BUILDER is the bench's build loop with the bench taken away. COLOURS is ROSTRUM's. Nothing here touches the page but one hidden canvas the frame asks for (id="sim").
+
+/* ═══ SHARED ENGINE ═══════════════════════════════════════════════════════ */
+function rng32(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function rI(r,a,b){return Math.floor(r()*(b-a+1))+a;}
+function pick(r,arr){return arr[Math.floor(r()*arr.length)];}
+const JT=new Int8Array(16*256);
+for(let j=0;j<16;j++)for(let b=0;b<256;b++)JT[j*256+b]=Math.floor((2*b-255)*j/255);
+function jitC(base,jit,x,y,s){
+  let h=Math.imul(x*7+y*13+s,0x9E3779B1)>>>0;
+  let j=jit<<8;
+  let r=base[0]+JT[j|(h&255)],g=base[1]+JT[j|((h>>>8)&255)],b=base[2]+JT[j|((h>>>4)&255)];
+  return[r<0?0:r>255?255:r,g<0?0:g>255?255:g,b<0?0:b>255?255:b];
+}
+
+const FEET=[
+  {name:'PLATFORM',fn:(w,d)=>{let r=[];for(let x=0;x<w;x++)for(let y=0;y<d;y++)r.push([x,y]);return r;}},
+  {name:'WING',fn:(w,d)=>{let r=[];let hw=Math.ceil(w/2),hd=Math.ceil(d/2);for(let x=0;x<w;x++)for(let y=0;y<d;y++){if(x>=hw&&y>=hd)continue;r.push([x,y]);}return r;}},
+  {name:'CRUCIFORM',fn:(w,d)=>{let r=[];let cx=Math.floor(w/2),cy=Math.floor(d/2);for(let x=0;x<w;x++)for(let y=0;y<d;y++){if(Math.abs(x-cx)>1&&Math.abs(y-cy)>1)continue;r.push([x,y]);}return r;}},
+  {name:'PERIMETER',fn:(w,d)=>{let r=[];for(let x=0;x<w;x++)for(let y=0;y<d;y++){if(x>0&&x<w-1&&y>0&&y<d-1)continue;r.push([x,y]);}return r;}},
+  {name:'TURRET',fn:(w,d)=>{let r=[];let s=Math.min(w,d,3);for(let x=0;x<s;x++)for(let y=0;y<s;y++)r.push([x,y]);return r;}},
+  {name:'WEDGE',fn:(w,d)=>{let r=[];for(let x=0;x<w;x++)for(let y=0;y<d;y++){if(y>d-1-x&&x>0)continue;r.push([x,y]);}return r;}},
+  {name:'CHEVRON',fn:(w,d)=>{let r=[];let cx=Math.floor(w/2);for(let x=0;x<w;x++)for(let y=0;y<d;y++){let dy=Math.abs(x-cx);if(y<dy)continue;r.push([x,y]);}return r;}},
+  {name:'DIAMOND',fn:(w,d)=>{let r=[];let cx=Math.floor(w/2),cy=Math.floor(d/2),rad=Math.min(cx,cy);for(let x=0;x<w;x++)for(let y=0;y<d;y++){if(Math.abs(x-cx)+Math.abs(y-cy)>rad+1)continue;r.push([x,y]);}return r;}},
+];
+
+const SEGS=[
+  {name:'REACTOR',flH:10,fn:(w,d,wc,sc,s)=>{let r=rng32(s),c=[];
+    let core=[60,90,130];
+    for(let x=0;x<w;x++)for(let y=0;y<d;y++)c.push({dx:x,dy:y,dz:0,h:1,color:jitC(sc,4,x,y,s)});
+    let cx=Math.floor(w/2),cy=Math.floor(d/2);
+    for(let x=0;x<w;x++)for(let y=0;y<d;y++){
+      let dist=Math.abs(x-cx)+Math.abs(y-cy);
+      if(dist<=1){c.push({dx:x,dy:y,dz:1,h:3,color:jitC(core,8,x,y,s)});}
+      else if(dist<=2&&r()<.6){c.push({dx:x,dy:y,dz:1,h:2,color:jitC(wc,6,x,y,s)});}
+      else if(x===0||x===w-1||y===0||y===d-1){c.push({dx:x,dy:y,dz:1,h:1,color:jitC(wc,5,x,y,s)});}
+    }return c;}},
+  {name:'LAUNCHER',flH:10,fn:(w,d,wc,sc,s)=>{let c=[];
+    for(let x=0;x<w;x++)for(let y=0;y<d;y++)c.push({dx:x,dy:y,dz:0,h:1,color:jitC([90,88,85],3,x,y,s)});
+    for(let x=0;x<w;x++)for(let y=0;y<d;y++){
+      if(x>1&&x<w-2&&y>1&&y<d-2)continue;
+      let corner=(x<=1||x>=w-2)&&(y<=1||y>=d-2);
+      c.push({dx:x,dy:y,dz:1,h:corner?3:2,color:jitC(wc,6,x,y,s)});
+    }return c;}},
+  {name:'BEAM',flH:12,fn:(w,d,wc,sc,s)=>{let r=rng32(s),c=[];
+    for(let x=0;x<w;x++)for(let y=0;y<d;y++)c.push({dx:x,dy:y,dz:0,h:1,color:jitC(sc,4,x,y,s)});
+    let cx=Math.floor(w/2),cy=Math.floor(d/2);
+    for(let x=0;x<w;x++)for(let y=0;y<d;y++){
+      if(x===0||x===w-1||y===0||y===d-1)c.push({dx:x,dy:y,dz:1,h:1,color:jitC(wc,5,x,y,s)});
+    }
+    for(let x=cx-1;x<=cx+1;x++)for(let y=cy-1;y<=cy+1;y++){
+      if(x>=0&&x<w&&y>=0&&y<d){
+        let inner=x===cx&&y===cy;
+        c.push({dx:x,dy:y,dz:1,h:inner?4:2,color:jitC(inner?[180,185,190]:wc,6,x,y,s)});
+      }
+    }return c;}},
+  {name:'HANGAR',flH:10,fn:(w,d,wc,sc,s)=>{let r=rng32(s),c=[];
+    for(let x=0;x<w;x++)for(let y=0;y<d;y++)c.push({dx:x,dy:y,dz:0,h:1,color:jitC([130,128,125],3,x,y,s)});
+    for(let y=0;y<d;y++){
+      c.push({dx:0,dy:y,dz:1,h:3,color:jitC(wc,6,0,y,s)});
+      c.push({dx:w-1,dy:y,dz:1,h:3,color:jitC(wc,6,w-1,y,s)});
+    }
+    for(let x=1;x<w-1;x++){
+      if(x%2===0){for(let y=0;y<d;y++)c.push({dx:x,dy:y,dz:3,h:1,color:jitC(wc,4,x,y,s+5)});}
+    }
+    for(let x=1;x<w-1;x++)for(let y=0;y<d;y++){
+      if(r()<.2)c.push({dx:x,dy:y,dz:1,h:1,color:jitC([155,160,165],8,x,y,s)});
+    }return c;}},
+  {name:'HABITAT',flH:10,fn:(w,d,wc,sc,s)=>{let r=rng32(s),c=[];
+    for(let x=0;x<w;x++)for(let y=0;y<d;y++)c.push({dx:x,dy:y,dz:0,h:1,color:jitC(sc,4,x,y,s)});
+    for(let x=0;x<w;x++)for(let y=0;y<d;y++){
+      if(x>0&&x<w-1&&y>0&&y<d-1)continue;
+      c.push({dx:x,dy:y,dz:1,h:3,color:jitC(wc,8,x,y,s)});
+    }
+    let mx=Math.floor(w/2);
+    for(let y=1;y<d-1;y++)c.push({dx:mx,dy:y,dz:1,h:2,color:jitC(wc,5,mx,y,s+3)});
+    for(let x=1;x<w-1;x++){
+      if(r()<.3)c.push({dx:x,dy:Math.floor(d/2),dz:1,h:2,color:jitC(wc,5,x,Math.floor(d/2),s+7)});
+    }return c;}},
+  {name:'REFINERY',flH:8,fn:(w,d,wc,sc,s)=>{let r=rng32(s),c=[];
+    for(let x=0;x<w;x++)for(let y=0;y<d;y++)c.push({dx:x,dy:y,dz:0,h:1,color:jitC([110,105,100],4,x,y,s)});
+    for(let x=0;x<w;x++)for(let y=0;y<d;y++){
+      if(r()<.55){
+        let h=rI(r,1,3);
+        c.push({dx:x,dy:y,dz:1,h:h,color:jitC(wc,10,x,y,s)});
+      }
+    }return c;}},
+  {name:'ARRAY',flH:8,fn:(w,d,wc,sc,s)=>{let r=rng32(s),c=[];
+    for(let x=0;x<w;x++)for(let y=0;y<d;y++){
+      c.push({dx:x,dy:y,dz:0,h:1,color:jitC(sc,3,x,y,s)});
+      if(x%3===1&&y%3===1)c.push({dx:x,dy:y,dz:1,h:3,color:jitC(wc,6,x,y,s)});
+      else if(r()<.5)c.push({dx:x,dy:y,dz:1,h:1,color:jitC(wc,4,x,y,s+2)});
+    }return c;}},
+  {name:'BUNKER',flH:10,fn:(w,d,wc,sc,s)=>{let c=[];
+    for(let x=0;x<w;x++)for(let y=0;y<d;y++)c.push({dx:x,dy:y,dz:0,h:1,color:jitC(sc,4,x,y,s)});
+    for(let x=0;x<w;x++)for(let y=0;y<d;y++){
+      let edge=x===0||x===w-1||y===0||y===d-1;
+      c.push({dx:x,dy:y,dz:1,h:edge?3:2,color:jitC(wc,6,x,y,s+(edge?0:4))});
+    }return c;}},
+];
+
+const MASSING=[
+  {name:'COMPOUND',gen:r=>[{w:rI(r,4,6),d:rI(r,4,6),floors:rI(r,2,6)},{w:rI(r,2,3),d:rI(r,2,3),floors:rI(r,6,12)}]},
+  {name:'MONOLITH',gen:r=>{let w=rI(r,3,5),d=rI(r,3,5);return[{w,d,floors:rI(r,6,16)}];}},
+  {name:'OBELISK',gen:r=>[{w:rI(r,2,3),d:rI(r,2,3),floors:rI(r,10,20)}]},
+  {name:'FORTRESS',gen:r=>[{w:rI(r,5,7),d:rI(r,5,7),floors:rI(r,2,4)}]},
+  {name:'TIERED',gen:r=>{let bw=rI(r,5,6),bd=rI(r,5,6);return[{w:bw,d:bd,floors:rI(r,4,6)},{w:Math.max(2,bw-2),d:Math.max(2,bd-2),floors:rI(r,4,8)}];}},
+  {name:'INVERTED',gen:r=>[{w:rI(r,2,3),d:rI(r,2,3),floors:rI(r,4,10)},{w:rI(r,4,6),d:rI(r,4,6),floors:rI(r,2,6)}]},
+  {name:'STACK',gen:r=>{let bw=rI(r,4,5),bd=rI(r,4,5);return[{w:bw,d:bd,floors:rI(r,2,4)},{w:rI(r,3,bw),d:rI(r,3,bd),floors:rI(r,4,8)}];}},
+  {name:'SPIRE',gen:r=>[{w:rI(r,1,2),d:rI(r,1,2),floors:rI(r,16,22)}]},
+  {name:'SLAB',gen:r=>{let long=rI(r,7,8),thin=rI(r,1,2),fl=rI(r,6,10);
+    return r()<.5?[{w:long,d:thin,floors:fl}]:[{w:thin,d:long,floors:fl}];}},
+  {name:'ZIGGURAT',gen:r=>{let b=rI(r,6,7);
+    return[{w:b,d:b,floors:rI(r,2,4)},{w:b-2,d:b-2,floors:rI(r,2,4)},{w:b-4,d:b-4,floors:rI(r,4,6)}];}},
+  {name:'PAGODA',gen:r=>{let b=rI(r,5,6),n=rI(r,2,3);
+    return[{w:b,d:b,floors:2},{w:n,d:n,floors:rI(r,4,6)},{w:b-1,d:b-1,floors:2},{w:n,d:n,floors:rI(r,2,4)}];}},
+  {name:'RELAY',gen:r=>{let b=rI(r,3,4);
+    return[{w:b,d:b,floors:rI(r,2,4)},{w:rI(r,1,2),d:rI(r,1,2),floors:rI(r,6,8)},{w:b,d:b,floors:2}];}},
+  {name:'MEGALITH',gen:r=>[{w:8,d:rI(r,7,8),floors:2}]},
+];
+
+const TONES=[
+  {a:[140,145,155],b:[100,105,115]},{a:[80,130,170],b:[70,75,85]},
+  {a:[110,120,90],b:[150,148,142]},{a:[175,165,145],b:[130,128,122]},
+  {a:[165,110,75],b:[80,78,75]},{a:[190,192,195],b:[110,125,145]},
+  {a:[95,130,85],b:[155,148,135]},{a:[190,130,65],b:[90,92,98]},
+  {a:[65,120,115],b:[165,168,172]},{a:[170,95,70],b:[185,175,155]},
+  {a:[170,172,178],b:[55,60,75]},{a:[165,150,100],b:[65,65,68]},
+];
+
+const SLAB_COL=[135,132,128];
+
+function buildFull(gene){
+  let all=[],zB=0,bm=gene.baseMult;
+  for(let zi=0;zi<gene.zones.length;zi++){
+    let z=gene.zones[zi];
+    let sw=Math.round(z.w*bm),sd=Math.round(z.d*bm);
+    let fc=z.foot.fn(sw,sd),fs=new Set(fc.map(c=>c[0]+','+c[1]));
+    let ox=0,oy=0;
+    if(zi>0){let z0=gene.zones[0];
+      ox=Math.floor((Math.round(z0.w*bm)-sw)/2)+(z.shiftX||0);
+      oy=Math.floor((Math.round(z0.d*bm)-sd)/2)+(z.shiftY||0);
+    }
+    for(let f=0;f<z.floors;f++){
+      let sc=z.seg.fn(sw,sd,z.wc,SLAB_COL,z.seed+f*1000);
+      for(let c of sc){if(!fs.has(c.dx+','+c.dy))continue;all.push({gx:c.dx+ox,gy:c.dy+oy,gz:c.dz+zB+f*z.seg.flH,h:c.h,color:c.color});}
+    }
+    zB+=z.floors*z.seg.flH;
+  }
+  return all;
+}
+
+function makeGene(r){
+  let seed=rI(r,0,99999);
+  let baseMult=1.5+r()*3.5;
+  let m=pick(r,MASSING),zones=m.gen(r),tone=pick(r,TONES),mono=r()<.35;
+  let foot0=pick(r,FEET);
+  for(let i=0;i<zones.length;i++){
+    if(i===0) zones[i].foot=foot0;
+    else{let pool=FEET.filter(f=>f!==foot0);zones[i].foot=pick(r,pool);}
+    zones[i].seg=pick(r,SEGS);
+    zones[i].wc=i===0?tone.a:(mono?tone.a:tone.b);
+    zones[i].seed=seed+i*5000;
+    zones[i].shiftX=i===0?0:rI(r,-2,2);
+    zones[i].shiftY=i===0?0:rI(r,-2,2);
+  }
+  return{massing:m,zones,seed,toneName:mono?'MONO':'DUO',baseMult};
+}
+function goodGene(r,stretch,bm,fc){
+  let g=makeGene(r);
+  if(bm)g.baseMult=bm;
+  if(stretch>1)for(let z of g.zones)z.floors=z.floors*stretch;
+  let z0=g.zones[0];
+  for(let i=1;i<g.zones.length;i++){
+    if(g.zones[i].w>z0.w||g.zones[i].d>z0.d){g.zones.reverse();break;}
+  }
+  if(fc){let left=fc,keep=[];for(let z of g.zones){if(left<1)break;z.floors=Math.min(z.floors,left);left-=z.floors;keep.push(z);}g.zones=keep;}
+  return{gene:g,cubes:buildFull(g)};
+}
+
+/* ═══ CANVAS + VOXEL CORE ═════════════════════════════════════════════════ */
+const SIM=document.getElementById('sim'),SX=SIM.getContext('2d');
+
+function sortCubes(cubes){
+  return[...cubes].sort((a,b)=>{let da=a.gx+a.gy,db=b.gx+b.gy;return da!==db?da-db:a.gz-b.gz;});
+}
+
+const GD=96,GZ=1024;
+const SHELL_GRID=new Uint32Array(GD*GD*GZ);
+
+const ARC_S=200;
+const WOFF=-ARC_S/2;
+const TS=88;
+const NT=Math.ceil(ARC_S/TS);
+const STREAK_MAX=40;
+const HW=2,HH=1,VH=1;
+const arcAX=ARC_S*HW,arcAY=GZ*VH;
+
+let arcSeed=0;
+let segs=[];
+let stations=[];
+let chunks=[];
+let arcVZ=0;
+let clock=-1;
+let arcCanvas=null,arcCtx=null;
+
+let clipX0=0,clipY0=0,clipX1=ARC_S,clipY1=ARC_S;
+
+function pushCube(list,gx,gy,gz,h,color){
+  gx|=0;gy|=0;gz|=0;
+  if(gz<0){h-=(1-gz)>>1;gz=0;if(h<1)return;}
+  if(gx<clipX0||gy<clipY0||gx>=clipX1||gy>=clipY1||gz>=GZ)return;
+  h=Math.max(1,Math.min(h,(GZ-gz)>>1));
+  list.push({gx,gy,gz,h,color});
+}
+
+function fleshColor(tone,gz,x,y){
+  let acc=(gz%18)<3;
+  if(acc)return jitC(tone.a,6,x,y,gz*31);
+  let b=tone.b;
+  return jitC([(b[0]+126)>>1,(b[1]+126)>>1,(b[2]+122)>>1],5,x,y,gz*17);
+}
+
+/* ═══ K KIT — SCRIPT API ══════════════════════════════════════════════════ */
+const IND={dark:[52,54,60],steel:[150,156,164],concrete:[176,174,166],white:[228,228,222],signal:[205,62,48],lamp:[250,222,130],
+  safety:[232,160,36],pipeS:[172,178,186],pipeY:[214,182,64],pipeB:[72,112,172],pipeG:[84,146,98],pipeR:[182,74,62]};
+function colAt(col,x,y,z){return typeof col==='function'?col(x,y,z):col;}
+function kColumn(c,x,y,z0,z1,col){
+  x=Math.round(x);y=Math.round(y);z0=Math.round(z0);z1=Math.round(z1);
+  if(z1<=z0)return;
+  if(typeof col!=='function'){pushCube(c,x,y,z0,(z1-z0+1)>>1,col);return;}
+  for(let z=z0;z<z1;z+=2)pushCube(c,x,y,z,1,col(x,y,z));
+}
+function kDisc(c,cx,cy,rad,z0,z1,col,hollow){
+  if(rad<1){kColumn(c,cx,cy,z0,z1,col);return;}
+  let R=rad+0.5,R2=R*R,I=hollow?Math.max(0,R-hollow):0,I2=I*I;
+  for(let x=Math.floor(cx-R);x<=Math.ceil(cx+R);x++)for(let y=Math.floor(cy-R);y<=Math.ceil(cy+R);y++){
+    let q=(x-cx)*(x-cx)+(y-cy)*(y-cy);
+    if(q>R2||(hollow&&q<I2))continue;
+    kColumn(c,x,y,z0,z1,col);
+  }
+}
+const K={
+  W:ARC_S,H:GZ,TONES,IND,
+  rng:rng32,rI,pick,jitC,fleshColor,
+  jit:(base,j)=>{j=Math.max(0,Math.min(15,j|0));return(x,y,z)=>jitC(base,j,x,y,z);},
+  cube:(c,x,y,z,h,col)=>pushCube(c,x,y,z,h,colAt(col,x|0,y|0,z|0)),
+  box(c,x0,y0,w,d,z,h,col,wall){
+    x0=Math.round(x0);y0=Math.round(y0);w=Math.round(w);d=Math.round(d);
+    for(let x=x0;x<x0+w;x++)for(let y=y0;y<y0+d;y++){
+      if(wall&&x>=x0+wall&&x<x0+w-wall&&y>=y0+wall&&y<y0+d-wall)continue;
+      kColumn(c,x,y,z,z+2*h,col);
+    }
+  },
+  rail(c,x0,y0,w,d,z,h,col){K.box(c,x0,y0,w,d,z,h,col,1);},
+  cyl(c,cx,cy,rad,z0,z1,col,hollow){kDisc(c,cx,cy,rad,z0,z1,col,hollow);},
+  profile(c,cx,cy,z0,z1,rfn,col,hollow){
+    z0=Math.round(z0);z1=Math.round(z1);let n=z1-z0;if(n<=0)return;
+    for(let z=z0;z<z1;z+=2)kDisc(c,cx,cy,rfn((z-z0)/n),z,Math.min(z1,z+2),col,hollow);
+  },
+  sphere(c,cx,cy,cz,r,col,vr){
+    vr=vr||r*2;
+    let R=r+0.5,R2=R*R;
+    for(let x=Math.floor(cx-R);x<=Math.ceil(cx+R);x++)for(let y=Math.floor(cy-R);y<=Math.ceil(cy+R);y++){
+      let q=(x-cx)*(x-cx)+(y-cy)*(y-cy);if(q>R2)continue;
+      let hz=vr*Math.sqrt(1-q/R2),a=Math.round(cz-hz);
+      kColumn(c,x,y,a,Math.max(a+2,Math.round(cz+hz)),col);
+    }
+  },
+  line(c,x0,y0,z0,x1,y1,z1,rad,col){K.path(c,[[x0,y0,z0],[x1,y1,z1]],rad,col);},
+  path(c,pts,rad,col){
+    if(!pts||!pts.length)return;
+    let st=rad>=2?Math.max(1,Math.floor(rad/2)):1,k=0;
+    let dab=(x,y,z)=>{
+      if(rad<1){x=Math.round(x);y=Math.round(y);z=Math.round(z);pushCube(c,x,y,z,1,colAt(col,x,y,z));}
+      else K.sphere(c,x,y,z,rad,col);
+    };
+    dab(pts[0][0],pts[0][1],pts[0][2]);
+    for(let i=1;i<pts.length;i++){
+      let a=pts[i-1],p=pts[i];
+      let n=Math.max(1,Math.ceil(Math.max(Math.abs(p[0]-a[0]),Math.abs(p[1]-a[1]),Math.abs(p[2]-a[2])/2)));
+      for(let j=1;j<=n;j++){
+        k++;
+        if(k%st===0||(j===n&&i===pts.length-1)){let t=j/n;dab(a[0]+(p[0]-a[0])*t,a[1]+(p[1]-a[1])*t,a[2]+(p[2]-a[2])*t);}
+      }
+    }
+  },
+  seg(x0,y0,z0,x1,y1,z1,rad,tip){segs.push({x0,y0,z0,x1,y1,z1,rad,tip:!!tip});},
+  segPath(pts,rad){for(let i=1;i<pts.length;i++)K.seg(pts[i-1][0],pts[i-1][1],pts[i-1][2],pts[i][0],pts[i][1],pts[i][2],rad);},
+  segRect(x,y,w,d,z,rad){K.seg(x,y,z,x+w,y,z,rad);K.seg(x+w,y,z,x+w,y+d,z,rad);K.seg(x+w,y+d,z,x,y+d,z,rad);K.seg(x,y+d,z,x,y,z,rad);},
+  segCircle(cx,cy,z,rad,n){n=n||12;for(let i=0;i<n;i++){let a=i*2*Math.PI/n,b=(i+1)*2*Math.PI/n;
+    K.seg(cx+Math.cos(a)*rad,cy+Math.sin(a)*rad,z,cx+Math.cos(b)*rad,cy+Math.sin(b)*rad,z,0.5);}},
+  station(x,y,z,rad,stretch,bm,fc){stations.push({x:Math.round(x),y:Math.round(y),z:Math.round(z),rad,stretch:stretch||1,bm,fc});},
+};
+function compileScript(src){
+  let f=new Function('K',src+'\n;return{NAME:typeof NAME==="undefined"?"SCRIPT":NAME,KNOBS:typeof KNOBS==="undefined"?[]:KNOBS,'+
+    'SWEEP:typeof SWEEP==="undefined"?null:SWEEP,plan:typeof plan==="function"?plan:null};');
+  let m=f(K);
+  if(!m.plan)throw new Error('script has no plan(seed,knobs) function');
+  if(!Array.isArray(m.KNOBS))m.KNOBS=[];
+  if(!Array.isArray(m.SWEEP)||!m.SWEEP.length)m.SWEEP=null;
+  return m;
+}
+function cleanSrc(s){return s.replace(/^\s*```[^\n]*\n/,'').replace(/\n```\s*$/,'\n');}
+/* ═══ FABRICATION ══════════════════════════════════════════════════════════ */
+let fab=null;
+
+function beginFab(jobs){
+  let r=rng32(arcSeed^0x9E3779B9);
+  let tone=pick(rng32(arcSeed^0x51ED27),TONES);
+  fab={stage:0,idx:0,partsR:r,tone,jobs:jobs||[],allCubes:[],tileCubes:new Map(),done:false};
+  chunks=[];arcVZ=0;clock=-1;
+  arcCanvas=null;arcCtx=null;
+}
+
+function fabStep(deadline){
+  let f=fab;
+  if(f.stage===0){
+    while(f.idx<stations.length){
+      let st=stations[f.idx++];
+      let stretch=st.stretch||1;
+      let g=goodGene(f.partsR,stretch,st.bm,st.fc);
+      let pw=0,pd=0;
+      for(let c of g.cubes){if(c.gx+1>pw)pw=c.gx+1;if(c.gy+1>pd)pd=c.gy+1;}
+      let ox=st.x-(pw>>1),oy=st.y-(pd>>1);
+      for(let c of g.cubes)pushCube(f.allCubes,c.gx+ox,c.gy+oy,c.gz+st.z,c.h,c.color);
+      if(performance.now()>deadline)return false;
+    }
+    f.stage=1;f.idx=0;
+    if(performance.now()>deadline)return false;
+  }
+  if(f.stage===1){
+    while(f.idx<f.jobs.length){
+      f.jobs[f.idx++](f.allCubes,f.tone);
+      if(performance.now()>deadline)return false;
+    }
+    f.stage=2;f.idx=0;
+    if(performance.now()>deadline)return false;
+  }
+  if(f.stage===2){
+    let A=f.allCubes;
+    while(f.idx<A.length){
+      let end=Math.min(A.length,f.idx+25000);
+      for(let i=f.idx;i<end;i++){
+        let c=A[i];
+        let tx_=(c.gx/TS)|0,ty_=(c.gy/TS)|0;
+        let put=(px,py)=>{let k=px*NT+py;let l=f.tileCubes.get(k);if(!l){l=[];f.tileCubes.set(k,l);}l.push(c);};
+        put(tx_,ty_);
+        if(c.gx%TS===0&&tx_>0)put(tx_-1,ty_);
+        if(c.gy%TS===0&&ty_>0)put(tx_,ty_-1);
+      }
+      f.idx=end;
+      if(performance.now()>deadline)return false;
+    }
+    f.stage=3;f.keys=[...f.tileCubes.keys()].sort((a,b)=>{
+      let ax=(a/NT)|0,ay=a%NT,bx=(b/NT)|0,by=b%NT;
+      return(ax+ay)-(bx+by)||ax-bx;
+    });
+    f.idx=0;
+    if(performance.now()>deadline)return false;
+  }
+  if(f.stage===3){
+    while(f.idx<f.keys.length||f.ex){
+      if(!f.ex){
+        let k=f.keys[f.idx];
+        f.ex=beginExtract((k/NT)|0,k%NT,f.tileCubes.get(k));
+      }
+      if(!stepExtract(f.ex,deadline))return false;
+      let ch=f.ex.chunk;f.ex=null;f.idx++;
+      if(ch.n>0){chunks.push(ch);arcVZ=Math.max(arcVZ,ch.vzTop);}
+      if(performance.now()>deadline)return false;
+    }
+    f.done=true;
+    return true;
+  }
+  return false;
+}
+
+/* ═══ SHELL EXTRACT ═══════════════════════════════════════════════════════ */
+function beginExtract(tx_,ty_,cubeList){
+  return{tx:tx_,ty:ty_,TX0:tx_*TS,TY0:ty_*TS,sorted:sortCubes(cubeList),si:0,
+         localW:0,localD:0,vzTop:0,phase:0,s:0,
+         ft:[],fx:[],fy:[],fz:[],fl:[],fc:[],chunk:null};
+}
+
+function stepExtract(j,deadline){
+  if(j.phase===0){
+    let S=j.sorted;
+    while(j.si<S.length){
+      if((j.si&511)===0&&j.si>0&&performance.now()>deadline)return false;
+      let c=S[j.si++];
+      let lx=c.gx-j.TX0,ly=c.gy-j.TY0;
+      if(lx<0||ly<0||lx>TS||ly>TS)continue;
+      if(lx+1>j.localW)j.localW=lx+1;if(ly+1>j.localD)j.localD=ly+1;
+      let pc=0x1000000|(c.color[0]<<16)|(c.color[1]<<8)|c.color[2];
+      let z1=c.gz+2*c.h;if(z1>GZ)z1=GZ;
+      let base=(lx*GD+ly)*GZ;
+      for(let z=c.gz;z<z1;z++)SHELL_GRID[base+z]=pc;
+      if(z1>j.vzTop)j.vzTop=z1;
+    }
+    j.phase=1;
+    if(performance.now()>deadline)return false;
+  }
+  if(j.phase===1){
+    let iw=Math.min(TS,j.localW),id=Math.min(TS,j.localD);
+    let push=(t,x,y,z,l,c)=>{j.ft.push(t);j.fx.push(j.TX0+x);j.fy.push(j.TY0+y);j.fz.push(z);j.fl.push(l);j.fc.push(c&0xFFFFFF);};
+    let sMax=iw+id-2;
+    while(j.s<=sMax){
+      if(performance.now()>deadline)return false;
+      let s=j.s++;
+      let x0=Math.max(0,s-(id-1)),x1=Math.min(iw-1,s);
+      for(let x=x0;x<=x1;x++){
+        let y=s-x;
+        let base=(x*GD+y)*GZ;
+        let baseR=(x+1<=TS&&x+1<j.localW)?((x+1)*GD+y)*GZ:-1;
+        let baseL=(y+1<=TS&&y+1<j.localD)?(x*GD+(y+1))*GZ:-1;
+        let rO=-1,rC=0,lO=-1,lC=0;
+        for(let z=0;z<j.vzTop;z++){
+          let cc=SHELL_GRID[base+z];
+          if(!cc){
+            if(rO>=0){push(1,x,y,rO,z-rO,rC);rO=-1;}
+            if(lO>=0){push(2,x,y,lO,z-lO,lC);lO=-1;}
+            continue;
+          }
+          if(z+1>=GZ||!SHELL_GRID[base+z+1])push(0,x,y,z+1,1,cc);
+          let rv=baseR<0||!SHELL_GRID[baseR+z];
+          if(rv){if(rO<0){rO=z;rC=cc;}else if(rC!==cc){push(1,x,y,rO,z-rO,rC);rO=z;rC=cc;}}
+          else if(rO>=0){push(1,x,y,rO,z-rO,rC);rO=-1;}
+          let lv=baseL<0||!SHELL_GRID[baseL+z];
+          if(lv){if(lO<0){lO=z;lC=cc;}else if(lC!==cc){push(2,x,y,lO,z-lO,lC);lO=z;lC=cc;}}
+          else if(lO>=0){push(2,x,y,lO,z-lO,lC);lO=-1;}
+        }
+        if(rO>=0)push(1,x,y,rO,j.vzTop-rO,rC);
+        if(lO>=0)push(2,x,y,lO,j.vzTop-lO,lC);
+      }
+    }
+    for(let x=0;x<j.localW;x++)for(let y=0;y<j.localD;y++){
+      let base=(x*GD+y)*GZ;SHELL_GRID.fill(0,base,base+j.vzTop);
+    }
+    j.chunk={tx:j.tx,ty:j.ty,n:j.ft.length,ft:Uint8Array.from(j.ft),fx:Uint16Array.from(j.fx),fy:Uint16Array.from(j.fy),
+             fz:Uint16Array.from(j.fz),fl:Uint16Array.from(j.fl),fc:Uint32Array.from(j.fc),vzTop:j.vzTop};
+    return true;
+  }
+  return false;
+}
+
+/* ═══ PAINT + BAKE ════════════════════════════════════════════════════════ */
+function paintChunk(ctx,m,ox,oy,prev,clock_,clip,i0=0,deadline=Infinity){
+  for(let i=i0;i<m.n;i++){
+    if((i&255)===0&&i>i0&&performance.now()>deadline)return i;
+    let z=m.fz[i],t=m.ft[i];
+    if(z>clock_)continue;
+    let L=t===0?0:m.fl[i];
+    if(t!==0&&L>STREAK_MAX)continue;
+    if(t===0){if(z<=prev)continue;}
+    else{if(z+L<=prev)continue;}
+    let x=m.fx[i],y=m.fy[i],c=m.fc[i];
+    let px=(x-y)*HW+ox,py=(x+y)*HH+oy;
+    if(clip){
+      if(px+HW<clip.x0||px-HW>clip.x1)continue;
+      let yLo=py-(z+L)*VH-2*HH,yHi=py-z*VH+2*HH;
+      if(yHi<clip.y0||yLo>clip.y1)continue;
+    }
+    let r=c>>>16&255,g=c>>>8&255,b=c&255;
+    if(t===0){
+      let ty_=py-z*VH;
+      ctx.beginPath();ctx.moveTo(px,ty_);ctx.lineTo(px+HW,ty_+HH);ctx.lineTo(px,ty_+2*HH);ctx.lineTo(px-HW,ty_+HH);ctx.closePath();
+      ctx.fillStyle=`rgb(${r},${g},${b})`;ctx.fill();
+    }else{
+      let visL=Math.min(L,clock_-z);
+      if(visL<=0)continue;
+      let yT=py-(z+visL)*VH,yB=py-z*VH;
+      if(t===1){
+        ctx.beginPath();ctx.moveTo(px+HW,yT+HH);ctx.lineTo(px,yT+2*HH);ctx.lineTo(px,yB+2*HH);ctx.lineTo(px+HW,yB+HH);ctx.closePath();
+        ctx.fillStyle=`rgb(${(r*166)>>8},${(g*166)>>8},${(b*166)>>8})`;ctx.fill();
+      }else{
+        ctx.beginPath();ctx.moveTo(px-HW,yT+HH);ctx.lineTo(px,yT+2*HH);ctx.lineTo(px,yB+2*HH);ctx.lineTo(px-HW,yB+HH);ctx.closePath();
+        ctx.fillStyle=`rgb(${r>>1},${g>>1},${b>>1})`;ctx.fill();
+      }
+    }
+  }
+  return -1;
+}
+
+function ensureArcCanvas(){
+  if(arcCanvas)return;
+  arcCanvas=document.createElement('canvas');
+  arcCanvas.width=2*ARC_S*HW+8;
+  arcCanvas.height=2*ARC_S*HH+arcAY+8;
+  arcCtx=arcCanvas.getContext('2d');
+}
+
+const MODEL={close:3,ink:2,core:'rgba(26,28,34,.62)',form:.8,ao:.26,aoH:200};
+const INK_COL='#16171B';
+const PAD=8;
+
+let scratch=null;
+function scr(i,W,H){
+  if(!scratch)scratch=[0,1,2].map(()=>document.createElement('canvas'));
+  let c=scratch[i],x=c.getContext('2d');
+  if(c.width!==W||c.height!==H){c.width=W;c.height=H;}
+  else{x.globalCompositeOperation='source-over';x.clearRect(0,0,W,H);}
+  return x;
+}
+function dilate(src,di,ti,r,W,H){
+  let t=scr(ti,W,H);for(let k=-r;k<=r;k++)t.drawImage(src,k,0);
+  let d=scr(di,W,H);for(let k=-r;k<=r;k++)d.drawImage(scratch[ti],0,k);
+}
+function erode(src,di,ti,r,W,H){
+  let t=scr(ti,W,H);t.drawImage(src,0,0);t.globalCompositeOperation='destination-in';
+  for(let k=-r;k<=r;k++)if(k)t.drawImage(src,k,0);
+  let d=scr(di,W,H);d.drawImage(scratch[ti],0,0);d.globalCompositeOperation='destination-in';
+  for(let k=-r;k<=r;k++)if(k)d.drawImage(scratch[ti],0,k);
+}
+function tint(i,col,W,H){let c=scratch[i].getContext('2d');c.globalCompositeOperation='source-in';c.fillStyle=col;c.fillRect(0,0,W,H);c.globalCompositeOperation='source-over';}
+function cut(i,srcCanvas,dx,dy){let c=scratch[i].getContext('2d');c.globalCompositeOperation='destination-out';c.drawImage(srcCanvas,dx,dy);c.globalCompositeOperation='source-over';}
+
+function buildingBounds(){
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  for(let m of chunks)for(let i=0;i<m.n;i++){
+    let t=m.ft[i],L=t===0?0:m.fl[i];
+    if(L>STREAK_MAX)continue;
+    let px=(m.fx[i]-m.fy[i])*HW+arcAX,py=(m.fx[i]+m.fy[i])*HH+arcAY,z=m.fz[i];
+    let a=t===1?px:px-HW,b=t===2?px:px+HW,c=py-(z+L)*VH,d=py-z*VH+2*HH;
+    if(a<x0)x0=a;if(b>x1)x1=b;if(c<y0)y0=c;if(d>y1)y1=d;
+  }
+  return x1<x0?null:{x0,y0,x1,y1};
+}
+
+function finishBuilding(full){
+  let raw={canvas:full,cx:0,cy:0,note:''};
+  try{
+    let bb=buildingBounds();
+    if(!bb)return raw;
+    let cx=bb.x0-PAD,cy=bb.y0-PAD,W=bb.x1-bb.x0+2*PAD,H=bb.y1-bb.y0+2*PAD;
+    let out=document.createElement('canvas');out.width=W;out.height=H;
+    let o=out.getContext('2d');
+    if(!o||typeof o.drawImage!=='function'||typeof o.createLinearGradient!=='function')return raw;
+    o.drawImage(full,-cx,-cy);
+    let S=MODEL;
+    if(!S)return{canvas:out,cx,cy,note:''};
+
+    if(S.close>0){dilate(out,0,2,S.close,W,H);erode(scratch[0],1,2,S.close,W,H);}
+    else scr(1,W,H).drawImage(out,0,0);
+    let SIL=scratch[1];
+    if(S.ink>0){dilate(SIL,0,2,S.ink,W,H);cut(0,SIL,0,0);tint(0,INK_COL,W,H);}
+
+    if(S.core){
+      scr(2,W,H).drawImage(SIL,0,0);tint(2,S.core,W,H);
+      o.globalCompositeOperation='destination-over';o.drawImage(scratch[2],0,0);
+    }
+    if(S.form){
+      o.globalCompositeOperation='source-atop';
+      for(let k of[4,10,22,46]){
+        scr(2,W,H).drawImage(SIL,0,0);cut(2,SIL,k,-(k>>1));
+        tint(2,`rgba(0,0,0,${(.2*S.form).toFixed(3)})`,W,H);o.drawImage(scratch[2],0,0);
+      }
+      scr(2,W,H).drawImage(SIL,0,0);cut(2,SIL,-2,1);
+      tint(2,`rgba(255,255,255,${(.45*S.form).toFixed(3)})`,W,H);o.drawImage(scratch[2],0,0);
+    }
+    if(S.ao){
+      o.globalCompositeOperation='source-atop';
+      let y1=H-PAD,y0=Math.max(0,y1-(S.aoH||200));
+      let g=o.createLinearGradient(0,y0,0,y1);
+      g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(.55,`rgba(0,0,0,${(S.ao*.45).toFixed(3)})`);g.addColorStop(1,`rgba(0,0,0,${S.ao})`);
+      o.fillStyle=g;o.fillRect(0,y0,W,H-y0);
+    }
+    if(S.ink>0){o.globalCompositeOperation='destination-over';o.drawImage(scratch[0],0,0);}
+    o.globalCompositeOperation='source-over';
+    return{canvas:out,cx,cy,note:''};
+  }catch(e){
+    raw.note=' | BAKE SKIPPED: '+(e&&e.message?e.message:e);
+    return raw;
+  }
+}
+
+/* ═══ NIGHT — a build by its own lights ════════════════════════════════════ */
+// Carried from PIRANESI SOLDOZER R4's bench as written there: every lit pixel kept as it is, the rest of the building taken down to night, the light of each lit pixel laid on whatever stands within reach of it,
+// and a glow a little past the building. It is the bench's own drawing of the rule, not the game's renderer.
+function halved(src){
+  let c=document.createElement('canvas');c.width=Math.max(1,src.width>>1);c.height=Math.max(1,src.height>>1);
+  let x=c.getContext('2d');x.imageSmoothingEnabled=true;x.drawImage(src,0,0,c.width,c.height);return c;
+}
+function nightOf(src,amb){
+  try{
+    let W=src.width,H=src.height,d=src.getContext('2d').getImageData(0,0,W,H).data;
+    let mk=()=>{let c=document.createElement('canvas');c.width=W;c.height=H;return c;};
+    let lit=mk(),lx=lit.getContext('2d'),ld=lx.createImageData(W,H),q=ld.data,n=0;
+    for(let i=0;i<d.length;i+=4){
+      let r=d[i],g=d[i+1],b=d[i+2];
+      if(d[i+3]>200&&((b>r+30&&b>g+12)||(r>=80&&b<.35*r&&g>=r/3&&g<=.72*r))){q[i]=r;q[i+1]=g;q[i+2]=b;q[i+3]=255;n++;}
+    }
+    lx.putImageData(ld,0,0);
+    let near=halved(halved(lit)),mid=halved(halved(near)),far=halved(mid);                 // the lights at a quarter, a sixteenth and a thirty-second: their glow, their reach, the last of it
+    let M=mk(),m=M.getContext('2d');m.imageSmoothingEnabled=true;
+    m.fillStyle=amb||'rgb(42,46,70)';m.fillRect(0,0,W,H);                                        // what a night leaves of a colour
+    m.globalCompositeOperation='lighter';
+    for(let k=0;k<3;k++)m.drawImage(far,0,0,W,H);
+    for(let k=0;k<2;k++)m.drawImage(mid,0,0,W,H);
+    m.drawImage(near,0,0,W,H);                                                              // few enough that the light keeps its colour where it is strongest
+    m.globalCompositeOperation='multiply';m.drawImage(src,0,0);                             // the light falls on the building as the building is
+    m.globalCompositeOperation='destination-in';m.drawImage(src,0,0);
+    let out=mk(),o=out.getContext('2d');o.imageSmoothingEnabled=true;
+    o.globalAlpha=.5;for(let k=0;k<2;k++)o.drawImage(near,0,0,W,H);o.globalAlpha=1;       // the glow past the building
+    o.drawImage(M,0,0);
+    o.drawImage(lit,0,0);                                                                    // and the lights themselves
+    return out;
+  }catch(e){return null;}
+}
+
+/* ═══ BUILDER — one build of one script, start to finish, with no bench around it ═══ */
+// What the SOLDOZER bench does between a script and a finished build, and nothing else of the bench: the frame compiles the script, plans it at the script's own knobs,
+// fabricates it, raises it a level at a time in the frame's own order, and bakes it. One build at a time, as the frame has it.
+// A page runs this for the build that goes up in front of the reader. Its neighbours are built by the same text, in workers (THE STAGE starts them).
+let B=null;                   // the build in hand: {name,seed,label,phase,riseCur,risePrev,raw,cubes,want}  ·  phase: fab · rise · done
+let scriptSrc=null,scriptMod=null;
+function scriptOf(src){if(src!==scriptSrc){scriptMod=compileScript(cleanSrc(String(src)));scriptSrc=src;}return scriptMod;}
+// want.inks: the colours of the build, when anything is to be done by colour: a list of them, or 'make' to have them found (COLOURS, below). Without it no pixel is asked which colour it is.
+function buildStart(src,seed,want){
+  let mod=scriptOf(src);
+  clipX0=0;clipY0=0;clipX1=ARC_S;clipY1=ARC_S;
+  fab=null;chunks=[];arcCanvas=null;arcCtx=null;clock=-1;scratch=null;
+  arcSeed=seed;segs=[];stations=[];
+  let kn={};
+  for(let k of mod.KNOBS)kn[String(k.name).toLowerCase()]=k.value;
+  let out=mod.plan(seed,kn)||{};
+  let jobs=Array.isArray(out.jobs)?out.jobs:[];
+  if(!jobs.length&&!stations.length)throw new Error('THE SCRIPT PLANNED NOTHING');
+  beginFab(jobs);
+  B={name:String(mod.NAME||'SCRIPT'),seed,label:String(out.label||''),phase:'fab',riseCur:null,risePrev:-1,raw:null,cubes:0,want:want||{}};
+  return B;
+}
+// the build as it stands in the dark before its lights come on: the Rollout's number
+const DARK=.42;
+function dimmed(src){
+  let c=document.createElement('canvas');c.width=src.width;c.height=src.height;
+  let x=c.getContext('2d');x.drawImage(src,0,0);
+  x.globalCompositeOperation='source-atop';x.fillStyle='rgba(0,0,0,'+(1-DARK)+')';x.fillRect(0,0,c.width,c.height);x.globalCompositeOperation='source-over';
+  return c;
+}
+// buildStep(ms,levels) works for about ms, and climbs at most that many levels of the rise; true once the build is done and B.raw holds it:
+// {day,cx,cy,w,h,top,ids,inks}. day is the frame's bake. The rise is the bench's own loop: a level at a time, every chunk in turn, the painter picked up
+// where the clock stopped it. A level is always finished before the bake.
+function buildStep(ms,levels){
+  let deadline=performance.now()+ms;
+  if(B.phase==='fab'){
+    if(fabStep(deadline)){ensureArcCanvas();clock=0;B.phase='rise';}
+    return false;
+  }
+  if(B.phase==='rise'){
+    let n=0;
+    while(performance.now()<deadline&&(B.riseCur||clock<arcVZ+1)){
+      if(!B.riseCur){
+        if(n>=levels)break;
+        B.risePrev=clock;clock=Math.min(arcVZ+1,clock+1);B.riseCur={ci:0,fi:0};n++;
+      }
+      let sliceDone=true;
+      while(B.riseCur.ci<chunks.length){
+        let r=paintChunk(arcCtx,chunks[B.riseCur.ci],arcAX,arcAY,B.risePrev,clock,null,B.riseCur.fi,deadline);
+        if(r>=0){B.riseCur.fi=r;sliceDone=false;break;}
+        B.riseCur.ci++;B.riseCur.fi=0;
+      }
+      if(sliceDone)B.riseCur=null;else break;
+    }
+    if(clock>=arcVZ+1&&!B.riseCur){
+      let s=finishBuilding(arcCanvas),w=B.want,made=w.inks==='make',inks=made?makeInks():(Array.isArray(w.inks)&&w.inks.length?w.inks:null);
+      let W=s.canvas.width,H=s.canvas.height;
+      B.cubes=fab?fab.allCubes.length:0;
+      B.raw={day:s.canvas,cx:s.cx,cy:s.cy,w:W,h:H,top:arcVZ,ids:inks?idRaster(inks,s.cx,s.cy,W,H):null,inks:made?inks:null};
+      arcCanvas=null;arcCtx=null;chunks=[];fab=null;
+      B.phase='done';
+    }
+  }
+  return B.phase==='done';
+}
+
+/* ═══ COLOURS — which colour of the build a pixel is, a colour repainted, a light kept apart ═══ */
+// ROSTRUM's side of the works. The frame paints every cube in a colour of the script's, a little off it each time (the script's jitter), and shades its three faces.
+// Here those colours are gathered into a few (twelve at the most), every pixel of the bake is told which of them it shows, and with that a colour can be
+// repainted before the night is drawn, or its light drawn apart from the rest so that it can move by itself.
+function litOf(r,g,b){return(b>r+30&&b>g+12)?2:(r>=80&&b<.35*r&&g>=r/3&&g<=.72*r)?1:0;}      // the frame's light rule, as NIGHT reads it: 2 blue, 1 orange, 0 neither
+function inkGap(r,g,b,k){let dr=r-k[0],dg=g-k[1],db=b-k[2];return 3*dr*dr+4*dg*dg+2*db*db;}
+function eachFace(fn){        // every face the frame paints, with the level its last coat goes on at
+  let top=arcVZ+1;
+  for(let ci=0;ci<chunks.length;ci++){let m=chunks[ci];for(let i=0;i<m.n;i++){
+    let t=m.ft[i],z=m.fz[i],L=t===0?0:m.fl[i];
+    if(z>top||(t!==0&&L>STREAK_MAX))continue;
+    fn(m,i,t,z,L,Math.min(top,z+L),ci);
+  }}
+}
+// makeInks() → [[r,g,b,light],…]: the lights first (orange, then blue: two of each at the most), then up to eight more, the commonest first.
+// A colour gets an ink of its own when it is far from every ink so far and not a speck; then every ink moves to the middle of the colours nearest it.
+function makeInks(){
+  let N=4096,w=new Float64Array(N),sr=new Float64Array(N),sg=new Float64Array(N),sb=new Float64Array(N),all=0;
+  eachFace((m,i,t,z,L)=>{
+    let c=m.fc[i],r=c>>>16&255,g=c>>>8&255,b=c&255,k=(r>>4)<<8|(g>>4)<<4|(b>>4),a=t===0?4:2*L;
+    w[k]+=a;sr[k]+=a*r;sg[k]+=a*g;sb[k]+=a*b;all+=a;
+  });
+  let cand=[];
+  for(let k=0;k<N;k++)if(w[k]>0){let r=sr[k]/w[k],g=sg[k]/w[k],b=sb[k]/w[k];cand.push({r,g,b,w:w[k],lit:litOf(r,g,b),c:0});}
+  let inks=[];
+  for(let lit of[1,2,0]){
+    let P=cand.filter(p=>p.lit===lit);if(!P.length)continue;
+    let most=lit?2:8,apart=lit?9600:3200,C=[];
+    let near=p=>{let bd=1e18;for(let i=0;i<C.length;i++){let d=inkGap(p.r,p.g,p.b,C[i]);if(d<bd){bd=d;p.c=i;}}return bd;};
+    let first=P[0];for(let p of P)if(p.w>first.w)first=p;
+    C.push([first.r,first.g,first.b]);
+    while(C.length<most){
+      let best=null,bs=0;
+      for(let p of P){let d=near(p),s=d*Math.pow(p.w/all,.3);if(d>apart&&p.w/all>2e-5&&s>bs){bs=s;best=p;}}
+      if(!best)break;
+      C.push([best.r,best.g,best.b]);
+    }
+    let W=C.map(()=>0);
+    for(let it=0;it<8;it++){
+      let S=C.map(()=>[0,0,0,0]);
+      for(let p of P){near(p);let s=S[p.c];s[0]+=p.w*p.r;s[1]+=p.w*p.g;s[2]+=p.w*p.b;s[3]+=p.w;}
+      for(let i=0;i<C.length;i++){W[i]=S[i][3];if(S[i][3]>0)C[i]=[S[i][0]/S[i][3],S[i][1]/S[i][3],S[i][2]/S[i][3]];}
+    }
+    C.map((c,i)=>i).filter(i=>W[i]>0).sort((a,b)=>W[b]-W[a]).forEach(i=>inks.push([Math.round(C[i][0]),Math.round(C[i][1]),Math.round(C[i][2]),lit]));
+  }
+  return inks;
+}
+// idRaster(…) → one number a pixel of the bake: 0 for none (outside the build, or the bake's own outline), else which ink the face seen there is painted in, counted from 1.
+// It lays every face down again, in the order the frame's rise lays them (a level at a time, every chunk in turn, a face last at the level its top reaches),
+// on the pixels whose middles the face covers: a roof is two by two, a wall two wide.
+function idRaster(inks,cx,cy,W,H){
+  let FW=2*ARC_S*HW+8,FH=2*ARC_S*HH+arcAY+8,buf=new Uint8Array(FW*FH),top=arcVZ+1,memo=new Map();
+  let of=c=>{
+    let v=memo.get(c);if(v)return v;
+    let r=c>>>16&255,g=c>>>8&255,b=c&255,lit=litOf(r,g,b),bd=1e18,bi=0,ad=1e18,ai=0;
+    for(let i=0;i<inks.length;i++){let k=inks[i],d=inkGap(r,g,b,k);if(d<ad){ad=d;ai=i+1;}if((k[3]|0)===lit&&d<bd){bd=d;bi=i+1;}}
+    v=bi||ai;memo.set(c,v);return v;
+  };
+  let count=new Uint32Array(top+2),total=0;
+  eachFace((m,i,t,z,L,last)=>{count[last]++;total++;});
+  let fill=new Uint32Array(top+2),acc=0;
+  for(let l=0;l<=top+1;l++){fill[l]=acc;acc+=count[l];}
+  let oc=new Uint16Array(total),oi=new Uint32Array(total);
+  eachFace((m,i,t,z,L,last,ci)=>{let p=fill[last]++;oc[p]=ci;oi[p]=i;});
+  for(let p=0;p<total;p++){
+    let m=chunks[oc[p]],i=oi[p],t=m.ft[i],z=m.fz[i],id=of(m.fc[i]);
+    let px=(m.fx[i]-m.fy[i])*HW+arcAX,py=(m.fx[i]+m.fy[i])*HH+arcAY;
+    if(t===0){let o=(py-z*VH)*FW+px;buf[o-1]=id;buf[o]=id;buf[o+FW-1]=id;buf[o+FW]=id;}
+    else{
+      let L=Math.min(m.fl[i],top-z);if(L<=0)continue;
+      let yT=py-(z+L)*VH,yB=py-z*VH;
+      if(t===1){for(let y=yT+2;y<=yB+1;y++)buf[y*FW+px]=id;for(let y=yT+1;y<=yB;y++)buf[y*FW+px+1]=id;}
+      else{for(let y=yT+2;y<=yB+1;y++)buf[y*FW+px-1]=id;for(let y=yT+1;y<=yB;y++)buf[y*FW+px-2]=id;}
+    }
+  }
+  let out=new Uint8Array(W*H);
+  for(let y=0;y<H;y++){let sy=y+cy;if(sy<0||sy>=FH)continue;for(let x=0;x<W;x++){let sx=x+cx;if(sx>=0&&sx<FW)out[y*W+x]=buf[sy*FW+sx];}}
+  return out;
+}
+// a colour repainted: every pixel of it takes the new colour at the pixel's own share of light, so a wall keeps its three shades and the bake's shading
+function repaint(c,ids,list,inks){
+  let W=c.width,H=c.height,x=c.getContext('2d'),im=x.getImageData(0,0,W,H),d=im.data,to=[];
+  for(let p of list){let k=inks[p.ink-1];if(k&&p.to)to[p.ink]={t:p.to,l:Math.max(12,.299*k[0]+.587*k[1]+.114*k[2])};}
+  for(let i=0,n=W*H;i<n;i++){
+    let f=to[ids[i]];if(!f)continue;
+    let o=4*i,q=Math.min(1.6,(.299*d[o]+.587*d[o+1]+.114*d[o+2])/f.l);
+    d[o]=Math.min(255,f.t[0]*q);d[o+1]=Math.min(255,f.t[1]*q);d[o+2]=Math.min(255,f.t[2]*q);
+  }
+  x.putImageData(im,0,0);
+}
+// NIGHT again, with the light of chosen colours kept apart from the rest, so that a colour that flickers takes what it lights with it.
+// {base, layers}: base is NIGHT with those lights out (their tubes stand dark). layers[ink] is what that colour adds, on black: its own pixels brought up to
+// their colour, its light on the building, its glow past it. Each layer is the difference of two whole pictures, NIGHT with that light and without,
+// so base and its layers added together are NIGHT's picture, and base alone, when nothing is chosen, is NIGHT's to the pixel.
+// A chosen colour that is no light (under two fifths of it lit by the frame's rule) gets no layer.
+function nightSplit(src,ids,fams,amb){
+  let W=src.width,H=src.height,N=W*H,sd=src.getContext('2d').getImageData(0,0,W,H).data;
+  let mk=()=>{let c=document.createElement('canvas');c.width=W;c.height=H;return c;};
+  let slot=new Uint8Array(256),all=new Uint32Array(256),on=new Uint32Array(256),litAt=new Uint8Array(N);
+  for(let p=0;p<N;p++){
+    let i=4*p,r=sd[i],g=sd[i+1],b=sd[i+2];
+    if(sd[i+3]>200){let f=ids[p];if(f)all[f]++;if((b>r+30&&b>g+12)||(r>=80&&b<.35*r&&g>=r/3&&g<=.72*r)){litAt[p]=1;if(f)on[f]++;}}
+  }
+  let G=[0];
+  for(let f of fams)if(all[f]&&on[f]>=.4*all[f]&&!slot[f]){slot[f]=G.length;G.push(f);}
+  let render=n=>{              // NIGHT's own steps, with the lights of the first n chosen colours on beside the lights nobody chose
+    let lit=mk(),lx=lit.getContext('2d'),ld=lx.createImageData(W,H),q=ld.data;
+    for(let p=0;p<N;p++)if(litAt[p]&&slot[ids[p]]<=n){let i=4*p;q[i]=sd[i];q[i+1]=sd[i+1];q[i+2]=sd[i+2];q[i+3]=255;}
+    lx.putImageData(ld,0,0);
+    let near=halved(halved(lit)),mid=halved(halved(near)),far=halved(mid);
+    let M=mk(),m=M.getContext('2d');m.imageSmoothingEnabled=true;
+    m.fillStyle=amb||'rgb(42,46,70)';m.fillRect(0,0,W,H);
+    m.globalCompositeOperation='lighter';
+    for(let k=0;k<3;k++)m.drawImage(far,0,0,W,H);
+    for(let k=0;k<2;k++)m.drawImage(mid,0,0,W,H);
+    m.drawImage(near,0,0,W,H);
+    m.globalCompositeOperation='multiply';m.drawImage(src,0,0);
+    m.globalCompositeOperation='destination-in';m.drawImage(src,0,0);
+    let out=mk(),o=out.getContext('2d');o.imageSmoothingEnabled=true;
+    o.globalAlpha=.5;for(let k=0;k<2;k++)o.drawImage(near,0,0,W,H);o.globalAlpha=1;
+    o.drawImage(M,0,0);
+    o.drawImage(lit,0,0);
+    return out;
+  };
+  let onBlack=c=>{let k=mk(),x=k.getContext('2d');x.fillStyle='#000000';x.fillRect(0,0,W,H);x.drawImage(c,0,0);return x.getImageData(0,0,W,H);};
+  let base=render(0),layers={};
+  if(G.length>1){
+    let prev=onBlack(base).data;
+    for(let s=1;s<G.length;s++){
+      let im=onBlack(render(s)),q=im.data,cur=new Uint8ClampedArray(q);
+      for(let i=0;i<q.length;i+=4){q[i]=q[i]>prev[i]?q[i]-prev[i]:0;q[i+1]=q[i+1]>prev[i+1]?q[i+1]-prev[i+1]:0;q[i+2]=q[i+2]>prev[i+2]?q[i+2]-prev[i+2]:0;q[i+3]=255;}
+      let Lc=mk();Lc.getContext('2d').putImageData(im,0,0);
+      layers[G[s]]=Lc;prev=cur;
+    }
+  }
+  return{base,layers};
+}
+// where a colour is, as a picture: white on nothing, cut to the box the colour lies in
+function maskOf(ids,ink,W,H){
+  let x0=W,y0=H,x1=-1,y1=-1;
+  for(let y=0,p=0;y<H;y++)for(let x=0;x<W;x++,p++)if(ids[p]===ink){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
+  if(x1<0)return null;
+  let w=x1-x0+1,h=y1-y0+1,c=document.createElement('canvas');c.width=w;c.height=h;
+  let g=c.getContext('2d'),im=g.createImageData(w,h),q=im.data;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(ids[(y+y0)*W+x+x0]===ink){let o=4*(y*w+x);q[o]=q[o+1]=q[o+2]=q[o+3]=255;}
+  g.putImageData(im,0,0);
+  return{c,x:x0,y:y0};
+}
+// dress(raw, look) → {dark, lit, layers}: a finished build as a page shows it.
+// look: {night, inks, picks:[{ink, m, to}]}. to repaints a colour. m sets it moving: the stage then needs that colour apart, as a layer:
+// kind 'light' (by night, a colour that is a light: what it adds, on black, to be added back as strongly as the motion says) or kind 'paint' (where the colour is, to be tinted).
+// dark is the build before its lights come on (by night only). lit is the build as it stands: NIGHT's picture, or the bake by day.
+function dress(raw,look){
+  look=look||{};
+  let src=raw.day,ids=raw.ids,W=raw.w,H=raw.h,picks=ids?(look.picks||[]):[],inks=look.inks||[];
+  let paints=picks.filter(p=>p.to);
+  if(paints.length){let c=document.createElement('canvas');c.width=W;c.height=H;c.getContext('2d').drawImage(src,0,0);repaint(c,ids,paints,inks);src=c;}
+  let moving=picks.filter(p=>p.m&&p.m!=='still').map(p=>p.ink),layers=[],lit=src,dark=null,apart={};
+  if(look.night){
+    if(moving.length){let sp=nightSplit(src,ids,moving);lit=sp.base;apart=sp.layers;}
+    else lit=nightOf(src)||src;
+    dark=dimmed(src);
+  }
+  for(let f of moving){
+    if(apart[f])layers.push({ink:f,kind:'light',c:apart[f],x:0,y:0});
+    else{let m=maskOf(ids,f,W,H);if(m)layers.push({ink:f,kind:'paint',c:m.c,x:m.x,y:m.y});}
+  }
+  return{dark,lit,layers};
+}
+</script>
+<script id="player">
+/* ═══ THE STAGE ═════════════════════════════════════════════════════════════
+   A scene on the game's own frame: one script, built where it is watched, shown one of four ways, with words beside it.
+
+   THE PAGE is the one a Soldozer diagram plays on, as the Rollout has it: two equal squares, the picture and the words in black beside it,
+   under it in a tall window. A line prints a letter at a time. When it is all there and the picture has caught up, a purple square comes up:
+   it, or SPACE, goes on. B goes back. After the last line the page goes on to the next page of its story if it has one, else END OF SCENE and REPLAY.
+
+   THE PICTURE is lots of the game laid side by side, drawn far lot first, at half scale. Every lot holds one build of the one script, each with a seed of its own,
+   worked out from the scene's seed: the same every showing. The first is built here, on the page, and goes up a level at a time, in the dark, as the game
+   raises a building; its lights come on when it is done. The others are built off the page (WORKERS) and come up whole, bottom first.
+
+   A SCENE is {script, seed, show, most, turn, lines, view, far, picks, inks, under, tall, box}:
+     show   'one'         the first lot, and nothing else
+            'one-all'     the first; at the turn the others come up round it, from the middle outward, faster as they go
+            'all'         all of them, each as soon as it is built
+            'all-one'     all of them; at the turn they go, the far ones first, and the first is left
+            'pan-across'  LOAD AND PAN: the ground tiled past every edge of the picture, and the camera moving level to the right, without end
+            'pan-up'      LOAD AND PAN: the build stacked straight above itself, a storey every build-height, and the camera climbing, without end
+     most   lots at the most. Only lots that show in the picture are built. In the two pans: how many different builds there are (7, 13 or 23), laid so that they come round again
+     far    the camera taken out: everything exactly half the size, and four times the ground. Nothing is built or dressed again: the same pictures, laid on twice the measure
+     turn   the picture changes before this line, counted from 0 (a turn after the last line gets a wordless step of its own)
+     view   'night' (the build by its own lights) or 'day' (the frame's bake)
+     picks  [{ink, m, to}]: colour number ink of inks, set moving (m, one of MOTIONS) or repainted (to, [r,g,b]) or both
+     under, tall, box  where the first lot sits in the picture, how high the build stands and the box its drawing lies in, as the tool measured them */
+var ROSTRUM_STAGE = function (host) {
+  'use strict';
+  var doc = host.ownerDocument || document, win = doc.defaultView || window;
+
+  var HALF = 2;                                     /* half scale: the picture is laid out at twice the size of its square and shown at half. With the camera taken out (far) it is four times and a quarter. Fixed factors, the same on every screen */
+  var Q = 1;                                        /* the canvas's own pixels to one of the picture's. 1, but far it is a half wherever the screen could not show more anyway: the canvas is then no larger than near */
+  var PAN_SPEED = 30;                               /* the two pans: this many of the page's own pixels a second, near or far */
+  var UNDER_MOST = 170;
+  var CH_MS = 42, LEAD_MS = 420;                    /* the print: the diagram template's pace */
+  var LIVE_MS = 26, RISE_MS = 1600, LEVEL_MS = 1000 / 120;      /* the first build, on the page: this long a frame; no rise shorter than RISE_MS, no level quicker than LEVEL_MS */
+  var BACK_MS = 30;
+  var POP_MS = 380, LIT_MS = 180;                   /* a build made off the page comes up dark, bottom first, then its lights come on */
+  var GAP_MS = 420, GAP_K = 0.84, GAP_MIN = 110;    /* from one coming up (or going) to the next, shrinking */
+  var REST_MS = 600;                                /* the picture has changed: a breath before the line */
+  var BOOT_MS = 12000, JOB_MS = 120000;
+  var FX_MS = 45;                                   /* colours that move: a new picture this often */
+  var MOTIONS = ['flicker', 'twinkle', 'flash', 'blink', 'glow', 'shimmer', 'hue', 'swap', 'heat', 'ice', 'drain', 'dark', 'sweep', 'ripple', 'march', 'still'];
+
+  var FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+  var PAPER = '#F5F5F0', INK = '#1A1A1A', PURPLE = '#260137';
+  function now() { return win.performance.now(); }
+  function make(tag, css) { var e = doc.createElement(tag); if (css) e.style.cssText = css; return e; }
+
+  var frame = make('div', 'position:absolute;left:0;top:0;overflow:hidden;background:#000000'), view = make('canvas', 'display:block;position:absolute;left:0;top:0;transform-origin:0 0'), vx;
+  frame.className = 'rs-frame'; view.width = 2; view.height = 2; frame.appendChild(view); host.appendChild(frame); vx = view.getContext('2d');
+  if (!doc.getElementById('rs-keys')) {
+    var ks = doc.createElement('style'); ks.id = 'rs-keys';
+    ks.textContent = '@keyframes rs-sq-in{from{opacity:0;transform:scale(0.6)}to{opacity:1;transform:scale(1)}}@keyframes rs-sq{0%,100%{box-shadow:0 0 0 0 currentColor}50%{box-shadow:0 0 0 6px currentColor}}@keyframes rs-sq-nudge{0%{transform:scale(1)}35%{transform:scale(1.3)}100%{transform:scale(1)}}';
+    (doc.head || doc.documentElement).appendChild(ks);
+  }
+
+  /* ---- what is playing ---- */
+  var S = null, O = {}, live = false, bench = false, started = false, run = 0, t0 = 0;
+  var cache = {}, cacheSig = '';                    /* the tool only (keep): builds by seed, so a change of words or colours builds nothing again */
+
+  /* ═══ the page: two squares ═══ (the template's own arithmetic) */
+  var pick2 = { wide: null, tall: null };
+  (function () { try { ['wide', 'tall'].forEach(function (k) { var v = win.localStorage.getItem('rostrum.layout.' + k); if (v === 'side' || v === 'stack') pick2[k] = v; }); } catch (e) {} })();
+  function wide() { return host.clientWidth >= host.clientHeight; }
+  function layoutNow() { var w = wide(); return pick2[w ? 'wide' : 'tall'] || (w ? 'side' : 'stack'); }
+  function flip() {
+    var k = wide() ? 'wide' : 'tall', own = k === 'wide' ? 'side' : 'stack', v = layoutNow() === 'side' ? 'stack' : 'side';
+    pick2[k] = v === own ? null : v;
+    try { if (pick2[k]) win.localStorage.setItem('rostrum.layout.' + k, v); else win.localStorage.removeItem('rostrum.layout.' + k); } catch (e) {}
+    fit();
+    return v;
+  }
+  function halves() {
+    var hw = host.clientWidth, hh = host.clientHeight, side = layoutNow() === 'side', s, x, y;
+    if (bench) { s = Math.floor(Math.min(hw, hh)); return { side: false, s: s, pic: { x: Math.round((hw - s) / 2), y: Math.round((hh - s) / 2), w: s, h: s }, words: null }; }   /* the tool's bench: the picture alone */
+    s = Math.floor(side ? Math.min(hh, hw / 2) : Math.min(hw, hh / 2));
+    x = Math.round((hw - (side ? 2 * s : s)) / 2); y = Math.round((hh - (side ? s : 2 * s)) / 2);
+    return { side: side, s: s, pic: { x: x, y: y, w: s, h: s }, words: { x: side ? x + s : x, y: side ? y : y + s, w: s, h: s } };
+  }
+  var V = 0, UNDER = 0;                             /* V: the side of the picture in its own pixels, twice its square on the page (four times, far) */
+  /* THE MAT is what is drawn. For the two pans it is larger than the picture by one step of the camera (a lot's width, or a storey), and it slides under the picture:
+     the camera moves, and nothing is drawn again until a whole step has gone by. Then every build moves one place along and the mat starts over. */
+  var PX = 0, PY = 0, MW = 2, MH = 2, camX = 0, camY = 0, wraps = 0, panT0 = 0, panGo = false, slots = [];
+  function pan() { return S.show === 'pan-across' ? 1 : S.show === 'pan-up' ? 2 : 0; }
+  function storey() { return Math.max(40, 4 * Math.floor((S.tall || 0) / 4)); }      /* a storey of the stack: the build's height, taken down to four of the picture's pixels, so that a step of the camera is whole pixels of the screen near and far (a lower storey hides that much more of the one above) */
+  function place() {                                /* the camera goes by whole pixels of the screen: the picture is as sharp on its way as it is standing still */
+    var d = win.devicePixelRatio || 1;
+    view.style.transform = 'translate3d(' + (-Math.round(camX / HALF * d) / d) + 'px,' + (-Math.round((PY - camY) / HALF * d) / d) + 'px,0)';
+  }
+  function setMat() {
+    var p = pan();
+    PX = p === 1 ? 2 * ARC_S * HW : 0; PY = p === 2 && S.tall != null ? storey() : 0;
+    MW = V + PX; MH = V + PY;
+    Q = HALF === 4 && ((win.devicePixelRatio || 1) < 2.5 || MW * MH > 8e6) ? 0.5 : 1;       /* far: a screen under 2.5 device pixels to the page's one shows no more than this; a sharper one gets the whole of it, unless it is a large one */
+    var cw = Math.round(MW * Q), ch = Math.round(MH * Q);
+    if (view.width !== cw || view.height !== ch) { view.width = cw; view.height = ch; }
+    view.style.width = MW / HALF + 'px'; view.style.height = MH / HALF + 'px';
+    if (camX >= PX) camX = 0; if (camY >= PY) camY = 0;
+    place();
+  }
+  function setUnder() {
+    var most = Math.max(60, V / 2 - ARC_S * HH - 20);                           /* the first lot's near corner stays in the picture */
+    UNDER = S.under == null ? Math.min(UNDER_MOST, most) : Math.max(-most, Math.min(most, S.under));
+  }
+  function fit() {
+    if (!live) return;
+    var hw = host.clientWidth, hh = host.clientHeight;
+    if (!hw || !hh) return;
+    var r = halves().pic, st = frame.style, v = Math.max(2, HALF * r.w);
+    st.width = r.w + 'px'; st.height = r.h + 'px'; st.left = r.x + 'px'; st.top = r.y + 'px';
+    V = v; setUnder(); setMat();
+    if (M) monoPlace();
+    if (!started) { started = true; begin(); return; }
+    wantLots(); feed();
+    dirty = true; kick();
+  }
+
+  /* ═══ the words: a square of their own, black with light words ═══ (the template's square, its purple square and its two small buttons) */
+  var M = null, sr = null, inv = false, SPOTS = ['tl', 'tc', 'tr', 'bl', 'bc', 'br'], spotLast = '', spotBag = [];
+  (function () { try { inv = win.localStorage.getItem('rostrum.mono.invert') === '1'; } catch (e) {} })();
+  function monoBox(s) {
+    var pad = Math.max(14, Math.round(s * 0.07)), foot = Math.max(34, Math.round(s * 0.09)), inner = s - 4, zone = inner - pad - foot;
+    var q = Math.max(56, Math.min(76, Math.round(s * 0.1)));
+    if (q > zone * 0.45) q = Math.max(16, Math.floor(zone * 0.45));
+    var gap = Math.max(8, Math.round(q * 0.2));
+    return { pad: pad, foot: foot, inner: inner, zone: zone, q: q, gap: gap, tw: inner - 2 * pad, th: Math.max(1, zone - q - gap) };
+  }
+  function monoIcon(side) {
+    return '<svg width="22" height="22" viewBox="0 0 22 22" style="display:block;pointer-events:none"><g stroke="currentColor" stroke-width="2">' +
+      (side ? '<rect x="2" y="6" width="9" height="10" fill="currentColor"/><rect x="11" y="6" width="9" height="10" fill="none"/>'
+            : '<rect x="6" y="2" width="10" height="9" fill="currentColor"/><rect x="6" y="11" width="10" height="9" fill="none"/>') + '</g></svg>';
+  }
+  function monoTheme() {
+    var st = M.el.style, fg = inv ? INK : PAPER;
+    st.background = inv ? PAPER : '#000000'; st.color = fg; st.borderColor = inv ? INK : '#000000';
+    st = M.sq.style; st.borderColor = fg; st.color = inv ? 'rgba(38,1,55,0.3)' : 'rgba(245,245,240,0.34)';
+    M.iv.setAttribute('aria-pressed', inv ? 'true' : 'false');
+    M.iv.setAttribute('aria-label', inv ? 'Light words on black' : 'Dark words on a light page');
+  }
+  function invert() {
+    inv = !inv;
+    try { if (inv) win.localStorage.setItem('rostrum.mono.invert', '1'); else win.localStorage.removeItem('rostrum.mono.invert'); } catch (e) {}
+    if (M) monoTheme();
+    return inv;
+  }
+  function spotBox(k, B2) {
+    var c = k.charAt(1), x = c === 'l' ? B2.pad : c === 'c' ? (B2.inner - B2.q) / 2 : B2.inner - B2.pad - B2.q;
+    return { x: Math.round(x), y: k.charAt(0) === 't' ? B2.pad : B2.inner - B2.foot - B2.q, w: B2.q, h: B2.q };
+  }
+  function spotPick() {                             /* a new place every time: never the one before, and round all six before any comes back */
+    var pool2 = SPOTS.filter(function (k) { return k !== spotLast; }), i, j, t;
+    function draw2() { for (var a = 0; a < spotBag.length; a++) if (pool2.indexOf(spotBag[a]) >= 0) return spotBag.splice(a, 1)[0]; return null; }
+    var k = draw2();
+    if (!k) {
+      spotBag = SPOTS.slice();
+      for (i = spotBag.length - 1; i > 0; i--) { j = Math.floor(Math.random() * (i + 1)); t = spotBag[i]; spotBag[i] = spotBag[j]; spotBag[j] = t; }
+      k = draw2() || pool2[0];
+    }
+    spotLast = k;
+    return k;
+  }
+  function monoMake() {
+    var SMALL = 'position:absolute;bottom:0;box-sizing:border-box;margin:0;border:0;border-radius:0;background:transparent;color:inherit;-webkit-appearance:none;appearance:none;opacity:0.5;cursor:pointer;display:flex;align-items:flex-end;-webkit-tap-highlight-color:transparent';
+    var el = make('div', 'position:absolute;box-sizing:border-box;overflow:hidden;border:2px solid;font-family:' + FONT + ';font-weight:400;text-align:left');
+    var body = make('div', 'position:absolute');
+    var wrap = make('div', 'position:absolute;left:0;right:0;display:flex;align-items:center');
+    var txt = make('div', 'width:100%;white-space:normal;overflow-wrap:break-word');
+    var out = make('span'), rest = make('span', 'visibility:hidden');           /* the letters that are out, and the rest of the line holding its place, so no word jumps to the next row as it is printed */
+    var sw = make('button', SMALL + ';left:0;justify-content:flex-start'), iv = make('button', SMALL + ';justify-content:center;padding:0');
+    var more = make('div', 'position:absolute;box-sizing:border-box;visibility:hidden;cursor:pointer;-webkit-tap-highlight-color:transparent');
+    var sq = make('div', 'position:absolute;box-sizing:border-box;pointer-events:none;background:' + PURPLE + ';border:2px solid');
+    el.className = 'rs-mono'; body.className = 'rs-mono-body'; more.className = 'rs-more'; sq.className = 'rs-sq';
+    sw.type = 'button'; sw.setAttribute('data-rs', 'layout'); sw.setAttribute('tabindex', '-1');
+    iv.type = 'button'; iv.setAttribute('data-rs', 'invert'); iv.setAttribute('tabindex', '-1');
+    iv.innerHTML = '<svg width="22" height="22" viewBox="0 0 22 22" style="display:block;pointer-events:none"><circle cx="11" cy="11" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 3 A8 8 0 0 1 11 19 Z" fill="currentColor"/></svg>';
+    more.setAttribute('data-rs', 'more'); more.setAttribute('role', 'button'); more.setAttribute('aria-label', 'Next');
+    txt.appendChild(out); txt.appendChild(rest); wrap.appendChild(txt); body.appendChild(wrap);
+    more.appendChild(sq); el.appendChild(body); el.appendChild(sw); el.appendChild(iv); el.appendChild(more);
+    host.appendChild(el);
+    sr = make('div', 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)'); sr.setAttribute('aria-live', 'polite'); host.appendChild(sr);
+    M = { el: el, body: body, wrap: wrap, out: out, rest: rest, sw: sw, iv: iv, more: more, sq: sq, B: null, side: null, spot: spotPick(), waiting: false, reach: 0, low: 0, long: 0 };
+    monoTheme();
+  }
+  function monoDrop() { if (M) { if (M.el.parentNode) M.el.parentNode.removeChild(M.el); if (sr && sr.parentNode) sr.parentNode.removeChild(sr); M = null; sr = null; } }
+  function monoSpot() {                             /* the purple square's place, and the words clear of the strip it takes: under it, or over it */
+    var B2 = M.B, r = spotBox(M.spot, B2), over = M.spot.charAt(0) === 't', st = M.more.style;
+    st.left = r.x - M.reach + 'px'; st.top = r.y - M.reach + 'px'; st.width = B2.q + 2 * M.reach + 'px'; st.height = B2.q + M.reach + (over ? M.reach : M.low) + 'px';
+    st = M.wrap.style; st.top = (over ? B2.q + B2.gap : 0) + 'px'; st.height = B2.th + 'px';
+  }
+  function monoSize() {                             /* the words as large as the template sets them, and smaller when a long line would not fit its square */
+    var B2 = M.B, s = B2.inner + 4, fmin = Math.max(16, Math.min(22, s * 0.04)), f = Math.max(fmin, Math.min(32, s * 0.052)), n = M.long, room, st = M.body.style;
+    for (;;) {
+      room = Math.max(1, Math.floor(B2.tw / (f * 0.5))) * Math.max(1, Math.floor(B2.th / (f * 1.42)));      /* letters a square of this size holds, near enough */
+      if (n <= room * 0.86 || f <= 12) break;
+      f -= 1;
+    }
+    st.fontSize = f + 'px'; st.lineHeight = f * 1.42 + 'px';
+  }
+  function monoPlace() {
+    if (!M) return;
+    var h = halves(), s = h.s;
+    if (!(s > 0) || !h.words) return;
+    var B2 = monoBox(s), st = M.el.style, low = Math.max(0, (B2.foot - 22) / 2), tall = Math.max(56, B2.foot);
+    M.B = B2;
+    st.left = h.words.x + 'px'; st.top = h.words.y + 'px'; st.width = s + 'px'; st.height = s + 'px';
+    st = M.body.style; st.left = B2.pad + 'px'; st.top = B2.pad + 'px'; st.width = B2.tw + 'px'; st.height = B2.zone + 'px';
+    monoSize();
+    st = M.sw.style; st.width = B2.pad + 39 + 'px'; st.height = tall + 'px'; st.padding = '0 0 ' + low + 'px ' + B2.pad + 'px';
+    st = M.iv.style; st.left = B2.pad + 39 + 'px'; st.width = '56px'; st.height = tall + 'px'; st.paddingBottom = low + 'px';
+    var reach = Math.max(0, Math.min(10, B2.gap - 2));
+    st = M.sq.style; st.left = reach + 'px'; st.top = reach + 'px'; st.width = B2.q + 'px'; st.height = B2.q + 'px';
+    M.reach = reach; M.low = Math.max(0, Math.min(reach, low - 2));
+    if (M.side !== h.side) { M.side = h.side; M.sw.innerHTML = monoIcon(!h.side); M.sw.setAttribute('aria-label', h.side ? 'Put the words under the picture' : 'Put the words beside the picture'); }
+    monoSpot();
+  }
+  function monoMore(on) {                           /* the purple square: your turn. Its edge breathes while it waits */
+    if (!M) return;
+    if (!on) { M.more.style.visibility = 'hidden'; M.sq.style.animation = 'none'; M.waiting = false; return; }
+    if (!M.waiting) M.sq.style.animation = 'rs-sq-in 0.2s ease-out, rs-sq 1.8s ease-in-out 0.2s infinite';
+    M.more.style.visibility = 'visible'; M.waiting = true;
+  }
+  function monoNudge() {                            /* a tap that landed somewhere else: the square jumps once, to say where it is */
+    if (!M || !M.waiting) return;
+    var st = M.sq.style;
+    st.animation = 'none'; try { void M.sq.offsetWidth; } catch (e) {}
+    st.animation = 'rs-sq-nudge 0.4s ease-out, rs-sq 1.8s ease-in-out 0.4s infinite';
+  }
+
+  /* ---- the print: a letter at a time, longer after a stop ---- */
+  var pr = { text: '', n: 0, timer: 0, done: true };
+  function stopPrint() { if (pr.timer) { win.clearTimeout(pr.timer); pr.timer = 0; } }
+  function paint() { if (!M) return; M.out.textContent = pr.text.slice(0, pr.n); M.rest.textContent = pr.text.slice(pr.n); }
+  function say(text, lead) {                        /* a new line: the square is wiped, the purple square takes a new place, and the print starts after lead ms */
+    stopPrint(); monoMore(false);
+    pr = { text: text, n: 0, timer: 0, done: !text };
+    if (!M) { pr.done = true; return; }
+    sr.textContent = text;
+    M.spot = spotPick(); monoSpot(); paint();
+    if (text) pr.timer = win.setTimeout(typeNext, lead);
+  }
+  function typeNext() {
+    pr.timer = 0;
+    if (pr.n >= pr.text.length) { pr.done = true; kick(); return; }
+    var c = pr.text.charAt(pr.n++), d = CH_MS;
+    paint();
+    if (pr.n >= pr.text.length) { pr.done = true; kick(); return; }
+    if (c === ',' || c === ';') d += 150; else if (c === '.' || c === '?' || c === '!' || c === ':') d += 330; else if (c === '-') d += 90;
+    pr.timer = win.setTimeout(typeNext, d);
+  }
+  function land() { stopPrint(); pr.n = pr.text.length; pr.done = true; paint(); kick(); }      /* a press while a line prints: the whole line lands at once */
+
+  /* ═══ the picture: lots, far lot first ═══ */
+  /* a lot: {i,j,d2,first,state,tries,dark,lit,layers,ids,cx,cy,w,h,t0,tLit,job}
+     state: wait (nothing yet) · build (a worker or the page is on it) · rise (the first, going up in view) · ready (built, not shown) · pop (coming up) · lit · sink (going) · fail */
+  var lots = [], byKey = {}, dirty = true, jobN = 0, lastDraw = 0;
+  function night() { return S.view !== 'day'; }
+  function originAt(i, j, k) {                      /* where a lot's own drawing starts on the mat: the frame draws a lot's far corner at (arcAX, arcAY). k storeys up, for the stack */
+    return { x: V / 2 - arcAX + (i - j) * ARC_S * HW, y: PY + V / 2 + UNDER - arcAY - ARC_S * HH + (i + j) * ARC_S * HH - k * (k ? storey() : 0) };
+  }
+  function origin(L) { return originAt(L.i, L.j, 0); }
+  function boxOf() { var F = byKey['0,0']; return S.box || (F && F.lit ? [F.cx, F.cy, F.w, F.h] : null); }
+  function wantSlots() {                            /* the two pans: every place on the mat where a build is drawn. Across: the ground, past every edge. Up: the stack, top storey first, since a lower storey stands in front of the one above it */
+    var p = pan(), b = boxOf(), R, i, j, k, o;
+    slots = [];
+    if (!p || !b) return;
+    if (p === 1) {
+      R = Math.ceil(MW / (ARC_S * HW)) + 3;
+      for (i = -R; i <= R; i++) for (j = -R; j <= R; j++) {
+        o = originAt(i, j, 0);
+        if (o.x + b[0] + b[2] + 16 < 0 || o.x + b[0] - 16 > MW || o.y + b[1] + b[3] + 16 < 0 || o.y + b[1] - 16 > MH) continue;
+        slots.push({ i: i, j: j, k: 0 });
+      }
+      slots.sort(function (a, c) { return (a.i + a.j) - (c.i + c.j) || a.i - c.i; });
+    } else {
+      for (k = -60; k <= 60; k++) { o = originAt(0, 0, k); if (o.y + b[1] + b[3] + 16 < 0 || o.y + b[1] - 16 > MH) continue; slots.push({ i: 0, j: 0, k: k }); }
+      slots.sort(function (a, c) { return c.k - a.k; });
+    }
+  }
+  function buildAt(s) {                             /* which build stands at a place: a pattern in which no two neighbours are the same, and which comes round again after as many places as there are builds */
+    var N = lots.length, n = pan() === 1 ? s.i + 3 * s.j - 2 * wraps : s.k + wraps;
+    return N ? lots[((n % N) + N) % N] : null;
+  }
+  function shows(i, j) {                            /* how much of a lot would show: points over its ground, and up to where the build stands, counted where they fall in the picture */
+    var n = 0, k = 0, u, v, z, x, y, tall = S.tall == null ? 400 : Math.max(20, S.tall);
+    function at(u2, v2, z2) {
+      x = V / 2 + ((i - j) * ARC_S + (u2 - v2)) * HW; y = V / 2 + UNDER + ((i + j - 1) * ARC_S + (u2 + v2)) * HH - z2 * VH;
+      k++; if (x >= 0 && x <= V && y >= 0 && y <= V) n++;
+    }
+    for (u = 0; u <= ARC_S; u += 25) for (v = 0; v <= ARC_S; v += 25) { at(u, v, 0); at(u, v, Math.min(140, tall)); }
+    for (z = 0; z <= tall; z += 20) at(ARC_S / 2, ARC_S / 2, z);
+    return n / k;
+  }
+  function byNear(a, b) { return a.d2 - b.d2 || (a.i + a.j) - (b.i + b.j) || a.i - b.i; }
+  function wantLots() {                             /* the first lot, and the lots round it that show, nearest first, most in all. Called again when the picture changes size: lots are added, never taken away */
+    var c = [], i, j, L, key, most = S.show === 'one' || S.under == null ? 1 : S.most;     /* a script nobody has measured yet: the first lot alone, until it has been built */
+    if (pan()) {                                    /* the two pans: so many different builds, whatever shows. Build k is the build lot (k, 0) would have */
+      most = most < 2 ? 1 : S.most >= 23 ? 23 : S.most >= 13 ? 13 : Math.min(7, S.most);
+      for (i = 0; i < most; i++) {
+        key = i + ',0';
+        if (byKey[key]) continue;
+        L = { i: i, j: 0, d2: i, first: !i, state: 'wait', tries: 0, dark: null, lit: null, layers: [], ids: null, cx: 0, cy: 0, w: 0, h: 0, t0: 0, tLit: 0, job: 0, run: run };
+        byKey[key] = L; lots.push(L);
+      }
+      lots.sort(byNear); wantSlots();
+      return;
+    }
+    if (most > 1) for (i = -5; i <= 5; i++) for (j = -5; j <= 5; j++) {
+      if (!i && !j) continue;
+      if (shows(i, j) >= 0.04) c.push({ i: i, j: j, d2: Math.pow((i - j) * ARC_S * HW, 2) + Math.pow((i + j) * ARC_S * HH, 2) });
+    }
+    c.sort(byNear);
+    c.unshift({ i: 0, j: 0, d2: 0 });
+    for (i = 0; i < c.length && lots.length < most; i++) {
+      key = c[i].i + ',' + c[i].j;
+      if (byKey[key]) continue;
+      L = { i: c[i].i, j: c[i].j, d2: c[i].d2, first: !c[i].i && !c[i].j, state: 'wait', tries: 0, dark: null, lit: null, layers: [], ids: null, cx: 0, cy: 0, w: 0, h: 0, t0: 0, tLit: 0, job: 0, run: run };
+      byKey[key] = L; lots.push(L);
+    }
+    lots.sort(byNear);
+  }
+  function seedOf(L) {                              /* the first lot is the scene's seed; every other lot's is worked out from it and from where the lot is. A seed the script cannot build is passed over */
+    if (L.first && !L.tries) return S.seed >>> 0;
+    var a = Math.imul((L.i * 73856093) ^ (L.j * 19349663) ^ (L.tries * 83492791), 0x9E3779B1);
+    return (Math.imul(a ^ (S.seed >>> 0), 0x85EBCA6B) ^ (a >>> 15)) >>> 0;
+  }
+  function look() { return { night: night(), inks: S.inks || [], picks: S.picks }; }
+  function want() { return { inks: O.keep ? (S.inks || 'make') : (S.picks.length && S.inks ? S.inks : null) }; }
+  function shut(c) { if (!c) return; try { if (typeof c.close === 'function') c.close(); else { c.width = 0; c.height = 0; } } catch (e) {} }
+  function strip(L) {                               /* a lot's pictures let go */
+    var i;
+    if (L.lit !== L.dark) shut(L.dark);
+    if (!L.kept) shut(L.lit);                       /* by day, with nothing repainted, the lot shows the kept bake itself: that one stays */
+    for (i = 0; i < L.layers.length; i++) shut(L.layers[i].c);
+    L.dark = L.lit = null; L.layers = []; L.kept = false;
+  }
+  function take(L, s) {                             /* a finished build goes on its lot */
+    L.dark = s.dark; L.lit = s.lit; L.layers = s.layers || []; L.cx = s.cx; L.cy = s.cy; L.w = s.w; L.h = s.h; L.ids = s.ids || null; L.kept = !!s.kept;
+    if (L.first) { L.state = 'lit'; L.tLit = bench ? -1e9 : now(); poolGrow(); }
+    else if (bench) { L.state = 'lit'; L.tLit = -1e9; }                         /* the tool's bench: everything stands there as soon as it is built */
+    else L.state = 'ready';
+    dirty = true;
+  }
+  function nextWaiting() { for (var i = 0; i < lots.length; i++) if (lots[i].state === 'wait' && !lots[i].first && !cache[seedOf(lots[i])]) return lots[i]; return null; }
+  function nextKept() { for (var i = 0; i < lots.length; i++) if (lots[i].state === 'wait' && cache[seedOf(lots[i])] && !(lots[i].first && !bench)) return lots[i]; return null; }
+  function failed(L, why) {
+    L.tries++; L.state = L.tries >= 3 ? 'fail' : 'wait';
+    if (L.first && L.state === 'fail') tell({ error: String(why && why.message ? why.message : why || 'THE SCRIPT STOPPED') });
+    dirty = true; kick();                           /* tried again with the next seed, or given up: either way the play goes on */
+  }
+  function tell(o) { if (O.report) { try { O.report(o); } catch (e) {} } }
+  function canv(img) { var c = doc.createElement('canvas'); c.width = img.width; c.height = img.height; c.getContext('2d').drawImage(img, 0, 0); return c; }
+  function wear(L, raw) {                           /* a build dressed as the scene has it, here on the page */
+    var d = dress(raw, look());
+    take(L, { dark: d.dark, lit: d.lit, layers: d.layers, cx: raw.cx, cy: raw.cy, w: raw.w, h: raw.h, ids: O.keep ? raw.ids : null, kept: O.keep && d.lit === raw.day });
+  }
+
+  /* ---- the page's own building: the first always, the others only when no worker can ---- */
+  var mainLot = null, mainT0 = 0;
+  function mainBegin(L) {
+    try { buildStart(S.script, seedOf(L), want()); mainLot = L; mainT0 = now(); L.state = L.first && !bench ? 'rise' : 'build'; L.t0 = 0; L.lev = 0; }
+    catch (e) { failed(L, e); }
+  }
+  function mainStep() {
+    var L = mainLot, done = false, lev = 1e9, c0 = clock, raw, first1;
+    try {
+      if (L.state === 'rise' && B.phase === 'rise') {                           /* the rise in view: a level every so often, so that a low build can be watched going up too */
+        if (!L.t0) { L.t0 = now(); L.per = Math.max(LEVEL_MS, RISE_MS / Math.max(1, arcVZ + 1)); }
+        lev = Math.max(0, Math.min(6, Math.floor((now() - L.t0) / L.per) + 1 - L.lev));
+      }
+      done = buildStep(L.state === 'rise' ? LIVE_MS : BACK_MS, lev);
+      if (L.state === 'rise' && L.t0 && clock > c0) L.lev += clock - c0;
+    } catch (e) { mainLot = null; failed(L, e); return; }
+    if (L.state === 'rise') dirty = true;
+    if (!done) return;
+    mainLot = null; raw = B.raw;
+    if (L.first) {
+      first1 = { name: B.name, label: B.label, cubes: B.cubes, ms: Math.round(now() - mainT0), top: raw.top, w: raw.w, h: raw.h };
+      if (raw.inks) { S.inks = raw.inks; first1.inks = raw.inks; if (O.keep) cacheSig = S.script + '\n' + JSON.stringify(S.inks); }   /* the colours were found by this build: what is kept from now on was built with them */
+      if (S.under == null || S.tall == null) {                                  /* a script the tool has not measured yet: the build's own box, set in the middle of the picture */
+        S.under = Math.round(arcAY + ARC_S * HH - (raw.cy + raw.h / 2)); S.tall = raw.top; first1.under = S.under; first1.tall = S.tall;
+        setUnder();
+      }
+      if (!S.box) {
+        S.box = [raw.cx, raw.cy, raw.w, raw.h]; first1.box = S.box;
+        setMat(); wantLots();
+      }
+      tell({ first: first1 });
+    }
+    if (O.keep) cache[seedOf(L)] = raw;
+    try { wear(L, raw); } catch (e2) { failed(L, e2); return; }
+    if (!O.keep && raw.day !== L.lit) shut(raw.day);
+    if (L.first) { poolStart(); feed(); }
+  }
+
+  /* ═══ WORKERS — the other builds, made off the page ═══
+     A worker is this page's own building text (the script block id="works") run a second time, off the page, with a canvas of its own.
+     It is handed the script once, then a seed at a time, runs the same build, dresses it the same way, and hands back its pictures.
+     Two or three run at once. Where a browser has no workers, or one stops answering, its lots are built by the page itself, one at a time, after the first:
+     the scene is the same, only slower. */
+  var pool = [], poolURL = '', poolOK = true, poolWant = 0;
+  var W_HEAD = 'self.document={getElementById:function(){return new OffscreenCanvas(2,2);},createElement:function(){return new OffscreenCanvas(2,2);}};\n';
+  var W_TAIL = '\n;(function(){\n' +
+    '  var ok=false;try{var t=new OffscreenCanvas(2,2);ok=!!t.getContext("2d")&&typeof t.transferToImageBitmap==="function";}catch(e){}\n' +
+    '  var src="";\n' +
+    '  function bmp(c){var d=new OffscreenCanvas(c.width,c.height);d.getContext("2d").drawImage(c,0,0);return d.transferToImageBitmap();}\n' +
+    '  self.onmessage=function(e){\n' +
+    '    var m=e.data;if(!m)return;\n' +
+    '    if(m.script!=null){src=m.script;return;}\n' +
+    '    if(m.job==null)return;\n' +
+    '    try{\n' +
+    '      buildStart(src,m.seed,m.want);\n' +
+    '      while(!buildStep(1e9,1e9)){}\n' +
+    '      var r=B.raw,d=dress(r,m.look),o={job:m.job,ok:true,cx:r.cx,cy:r.cy,w:r.w,h:r.h,top:r.top,dark:d.dark?bmp(d.dark):null,lit:bmp(d.lit),layers:[]},tr=[o.lit],i,b;\n' +
+    '      if(o.dark)tr.push(o.dark);\n' +
+    '      for(i=0;i<d.layers.length;i++){b=bmp(d.layers[i].c);o.layers.push({ink:d.layers[i].ink,kind:d.layers[i].kind,c:b,x:d.layers[i].x,y:d.layers[i].y});tr.push(b);}\n' +
+    '      if(m.keep){o.day=bmp(r.day);tr.push(o.day);if(r.ids){o.ids=r.ids;tr.push(r.ids.buffer);}}\n' +
+    '      self.postMessage(o,tr);\n' +
+    '    }catch(err){self.postMessage({job:m.job,ok:false,why:String(err&&err.message?err.message:err)});}\n' +
+    '  };\n' +
+    '  self.postMessage({ready:ok});\n' +
+    '})();\n';
+  function alive() { for (var i = 0; i < pool.length; i++) if (pool[i].st !== 'dead') return true; return false; }
+  function first() { return byKey['0,0']; }
+  function poolStart() {
+    if (!poolOK || alive() || !live) return;
+    var F = first(), todo = 0, n, i;
+    if (O.keep && !S.inks) return;                  /* the tool, a new script: the first build finds the colours, and the others are told them */
+    if (S.under == null) return;                    /* …and where the picture sits, so which lots show */
+    for (i = 0; i < lots.length; i++) if (lots[i].state === 'wait' && !lots[i].first && !cache[seedOf(lots[i])]) todo++;
+    if (!todo) return;
+    try {
+      if (typeof win.Worker !== 'function' || typeof win.OffscreenCanvas !== 'function' || typeof win.Blob !== 'function' || !win.URL || typeof win.URL.createObjectURL !== 'function') throw new Error('no workers here');
+      if (!poolURL) poolURL = win.URL.createObjectURL(new win.Blob([W_HEAD, doc.getElementById('works').textContent, W_TAIL], { type: 'text/javascript' }));
+      var hc = (win.navigator && win.navigator.hardwareConcurrency) || 2;
+      n = Math.max(1, Math.min(3, Math.floor(hc / 2)));                         /* half the cores at the most, and three */
+      if (win.navigator && win.navigator.deviceMemory && win.navigator.deviceMemory <= 4) n = Math.min(n, 2);      /* a worker holds the frame's whole grid: two of them on a small phone */
+      poolWant = n;
+      if (!F || F.state !== 'lit') n = Math.max(1, Math.min(n, Math.floor(hc / 4)));    /* while the first build is going up on the page it comes first: fewer workers until its lights are on (poolGrow) */
+      n = Math.min(n, todo);
+      pool = [];
+      for (i = 0; i < n; i++) addWorker();
+    } catch (e) { poolOK = false; poolStop(); }
+  }
+  function poolGrow() {                             /* the first build is lit: the rest of the workers start, if there are lots left for them */
+    if (!poolOK || !alive()) return;
+    var n = 0, todo = 0, i;
+    for (i = 0; i < pool.length; i++) if (pool[i].st !== 'dead') n++;
+    for (i = 0; i < lots.length; i++) if (lots[i].state === 'wait' && !lots[i].first && !cache[seedOf(lots[i])]) todo++;
+    try { for (i = Math.min(poolWant - n, todo); i > 0; i--) addWorker(); } catch (e) {}
+  }
+  function addWorker() {
+    var P = { w: null, st: 'boot', lot: null, timer: 0, run: run };
+    P.w = new win.Worker(poolURL);
+    P.w.onmessage = function (e) { onWorker(P, e.data); };
+    P.w.onerror = function (e) { try { if (e && e.preventDefault) e.preventDefault(); } catch (x) {} drop(P); };
+    P.timer = win.setTimeout(function () { drop(P); }, BOOT_MS);
+    pool.push(P);
+  }
+  function drop(P) {                                /* a worker that failed or went quiet: its lot goes back in the line */
+    if (P.st === 'dead') return;
+    win.clearTimeout(P.timer);
+    try { P.w.terminate(); } catch (e) {}
+    var L = P.lot;
+    P.st = 'dead'; P.lot = null;
+    if (L && L.run === run && L.state === 'build') L.state = 'wait';
+    if (!alive()) poolOK = false;                   /* none left: the page builds the rest, and does not try workers again */
+    feed(); kick();
+  }
+  function poolStop() { for (var i = 0; i < pool.length; i++) { var P = pool[i]; if (P.st !== 'dead') { win.clearTimeout(P.timer); try { P.w.terminate(); } catch (e) {} P.st = 'dead'; P.lot = null; } } pool = []; }
+  function onWorker(P, m) {
+    if (P.st === 'dead' || !m) return;
+    win.clearTimeout(P.timer);
+    if ('ready' in m) { if (!m.ready) { drop(P); return; } P.st = 'idle'; try { P.w.postMessage({ script: S.script }); } catch (e) { drop(P); return; } feed(); return; }
+    var L = P.lot, i;
+    P.lot = null; P.st = 'idle';
+    if (L && L.run === run && L.state === 'build' && m.job === L.job) {
+      if (m.ok && m.lit) {
+        if (O.keep && m.day) { cache[seedOf(L)] = { day: canv(m.day), ids: m.ids || null, cx: m.cx, cy: m.cy, w: m.w, h: m.h, top: m.top, inks: null }; shut(m.day); }
+        take(L, m);
+      } else failed(L, m.why);
+    } else if (m.ok) { shut(m.dark); shut(m.lit); shut(m.day); for (i = 0; m.layers && i < m.layers.length; i++) shut(m.layers[i].c); }      /* an answer for a scene that has been played again since: let go */
+    feed(); kick();
+  }
+  function feed() {                                 /* every idle worker gets the nearest lot that still waits; when nothing waits and nothing is in hand, the workers are let go */
+    var i, P, L, busy = false;
+    if (!live) return;
+    for (i = 0; i < pool.length; i++) {
+      P = pool[i];
+      if (P.st === 'idle') {
+        L = nextWaiting();
+        if (L) {
+          L.state = 'build'; L.job = ++jobN; P.lot = L; P.st = 'busy';
+          P.timer = win.setTimeout((function (P2) { return function () { drop(P2); }; })(P), JOB_MS);
+          try { P.w.postMessage({ job: L.job, seed: seedOf(L), want: want(), look: look(), keep: !!O.keep }); } catch (e) { drop(P); return; }
+        }
+      }
+      if (P.st === 'busy' || P.st === 'boot') busy = true;
+    }
+    if (pool.length && !busy && !nextWaiting()) poolStop();
+    else if (!alive() && poolOK && nextWaiting()) poolStart();                  /* lots were added after the workers were let go (a bigger window) */
+  }
+
+  /* ═══ colours that move ═══
+     The sixteen motions of a ROSTRUM picture page, by the same clocks. There a motion changes the colour of shapes; here it changes a layer of a lot:
+     a light's own layer is added back more or less strongly, or toned; any other colour is tinted where it lies. */
+  function h1(a) { var x = Math.sin(a * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+  function h2(a, b) { var x = Math.sin(a * 127.1 + b * 269.5 + 74.7) * 43758.5453; return x - Math.floor(x); }
+  function hueOf(k) {
+    var r = k[0] / 255, g = k[1] / 255, b = k[2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, h = 0, l = (mx + mn) / 2;
+    if (d) { h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; }
+    return { h: h, s: d ? (l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn)) : 0 };
+  }
+  var slateC = null, slateX = null;                 /* one spare canvas for all of it */
+  function slate(w, h) {
+    if (!slateC) { slateC = doc.createElement('canvas'); slateX = slateC.getContext('2d'); }
+    if (slateC.width < w || slateC.height < h) { slateC.width = Math.max(slateC.width, w); slateC.height = Math.max(slateC.height, h); }
+    slateX.setTransform(1, 0, 0, 1, 0, 0); slateX.globalCompositeOperation = 'source-over'; slateX.globalAlpha = 1; slateX.clearRect(0, 0, w, h);
+    return slateX;
+  }
+  function fillAt(g, fill, X, Y, w, h, q) { g.fillStyle = fill; g.setTransform(q, 0, 0, q, -X * q, -Y * q); g.fillRect(X, Y, w / q, h / q); g.setTransform(1, 0, 0, 1, 0, 0); }   /* a fill laid out in the picture's own measure, so a bar or a ring runs across every lot as one. q: the layer's pixels to one of the picture's */
+  function toned(c, w, h, op, fill, a) {            /* a light's layer, its colour turned */
+    var g = slate(w, h); g.drawImage(c, 0, 0); g.globalCompositeOperation = op; g.globalAlpha = a == null ? 1 : a; g.fillStyle = fill; g.fillRect(0, 0, w, h);
+  }
+  function kept(c, w, h, fill, X, Y, q) {           /* a layer, only where the fill is */
+    var g = slate(w, h); g.drawImage(c, 0, 0); g.globalCompositeOperation = 'destination-in'; fillAt(g, fill, X, Y, w, h, q);
+  }
+  function tinted(c, w, h, fill, X, Y, q) {         /* where a colour lies, filled */
+    var g = slate(w, h); g.drawImage(c, 0, 0); g.globalCompositeOperation = 'source-in'; fillAt(g, fill, X, Y, w, h, q);
+  }
+  function put(c, w, h, X, Y, op, a, q) { if (a <= 0) return; vx.globalCompositeOperation = op; vx.globalAlpha = a > 1 ? 1 : a; vx.drawImage(c, 0, 0, w, h, X, Y, w / q, h / q); }
+  var pats = {};
+  function cells(kind, q) {                         /* a tile of small cells, some of them on: which ones changes with q */
+    var p = pats[kind], n = 32, c = 4, i, j, v, g;
+    if (!p) p = pats[kind] = { c: doc.createElement('canvas'), q: -1, pat: null };
+    if (p.q === q && p.pat) return p.pat;
+    p.c.width = n * c; p.c.height = n * c; g = p.c.getContext('2d');
+    for (i = 0; i < n; i++) for (j = 0; j < n; j++) {
+      v = h2(q * 31 + i, j * 17 + 3);
+      if (kind === 'twinkle') { if (v > 0.78) { g.fillStyle = '#FFFFFF'; g.fillRect(i * c, j * c, c, c); } }
+      else if (v > 0.72) { g.fillStyle = '#FFFFFF'; g.fillRect(i * c, j * c, c, c); }
+      else if (v < 0.28) { g.fillStyle = '#000000'; g.fillRect(i * c, j * c, c, c); }
+    }
+    p.q = q; p.pat = vx.createPattern(p.c, 'repeat');
+    return p.pat;
+  }
+  function stripes(ph) {                            /* one band in three along a lot's own rows, the lit band a step further on with every ph */
+    var key = 'march' + ph, p = pats[key], bw = 6, w = 12 * bw, h = 6 * bw, g, im, d, x, y, o;
+    if (p) return p.pat;
+    p = pats[key] = { c: doc.createElement('canvas'), pat: null }; p.c.width = w; p.c.height = h; g = p.c.getContext('2d'); im = g.createImageData(w, h); d = im.data;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) if ((((Math.floor((x / HW + y / HH) / 2 / bw) - ph) % 3) + 3) % 3 === 0) { o = 4 * (y * w + x); d[o] = d[o + 1] = d[o + 2] = d[o + 3] = 255; }
+    g.putImageData(im, 0, 0); p.pat = vx.createPattern(p.c, 'repeat');
+    return p.pat;
+  }
+  function bar(t) {                                 /* a bar of light crossing the picture left to right: the picture as it is seen, wherever the camera is */
+    var p = (t / 1.6) % 1.4 - 0.2, x = camX + p * V, w = 0.16 * V, g = vx.createLinearGradient(x - w, 0, x + w, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    return g;
+  }
+  function ring(t) {                                /* a ring of light running out from the middle of the picture */
+    var p = (t / 1.8) % 1.3, R = 0.7071 * V, r = p * R, w = 0.14 * R, a = Math.max(0, r - w), b = r + w, mx = camX + V / 2, my = PY - camY + V / 2, g = vx.createRadialGradient(mx, my, a, mx, my, b);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(a < r ? (r - a) / (b - a) : 0.01, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    return g;
+  }
+  function move(Y, X0, Y0, a, t) {                  /* one layer of one lot, this instant: Y the layer, at (X0, Y0) in the picture, the lot's lights at strength a */
+    var p = pickOf[Y.ink], m = p ? p.m : 'still', c = Y.c, w = c.width, h = c.height, X = X0 + Y.x, Yy = Y0 + Y.y, k, q, v, s, lite = Y.kind === 'light', z = Y.q || 1;
+    switch (m) {
+      case 'flicker': q = Math.floor(t * 13); v = h1(q); k = v < 0.3 ? 0.15 + 0.45 * h1(q + 9.5) : v < 0.42 ? 0.72 : 1; break;      /* a tube on its way out: dropping dark at random */
+      case 'blink': k = (t * 1.4) % 1 < 0.5 ? 1 : 0.14; break;                                                                   /* a warning lamp: on, off */
+      case 'dark': k = 0.12; break;                                                                                              /* lights out */
+      default: k = 1;
+    }
+    if (lite) {
+      if (m === 'hue') { toned(c, w, h, 'hue', 'hsl(' + ((p.hue + t / 3.2 * 360) % 360) + ',100%,50%)'); put(slateC, w, h, X, Yy, 'lighter', a, z); return; }
+      if (m === 'swap' && (t * 1.3) % 1 >= 0.5) { toned(c, w, h, 'hue', 'hsl(' + ((p.hue + 180) % 360) + ',100%,50%)'); put(slateC, w, h, X, Yy, 'lighter', a, z); return; }
+      if (m === 'heat' || m === 'ice') { s = 0.5 - 0.5 * Math.cos(t * 6.2832 / (m === 'heat' ? 2 : 2.4)); toned(c, w, h, 'color', m === 'heat' ? 'rgb(255,96,24)' : 'rgb(150,225,255)', 0.72 * s); put(slateC, w, h, X, Yy, 'lighter', a, z); return; }
+      if (m === 'drain') { toned(c, w, h, 'saturation', '#808080'); put(slateC, w, h, X, Yy, 'lighter', a, z); return; }
+      if (m === 'march') k = 0.72; else if (m === 'shimmer') k = 0.8;
+      put(c, w, h, X, Yy, 'lighter', a * k, z);
+      if (m === 'glow') put(c, w, h, X, Yy, 'lighter', a * 0.5 * (0.5 - 0.5 * Math.cos(t * 6.2832 / 1.7)), z);                       /* a slow swell toward light */
+      else if (m === 'flash') { if ((t * 2.2) % 1 < 0.4) put(c, w, h, X, Yy, 'lighter', a * 0.86, z); }                              /* all together, hard to light and back */
+      else if (m === 'twinkle') { kept(c, w, h, cells('twinkle', Math.floor(t * 7)), X, Yy, z); put(slateC, w, h, X, Yy, 'lighter', a * 0.78, z); }
+      else if (m === 'shimmer') { kept(c, w, h, cells('shimmer', Math.floor(t * 10)), X, Yy, z); put(slateC, w, h, X, Yy, 'lighter', a * 0.45, z); }
+      else if (m === 'sweep') { kept(c, w, h, bar(t), X, Yy, z); put(slateC, w, h, X, Yy, 'lighter', a * 0.8, z); }
+      else if (m === 'ripple') { kept(c, w, h, ring(t), X, Yy, z); put(slateC, w, h, X, Yy, 'lighter', a * 0.76, z); }
+      else if (m === 'march') { kept(c, w, h, stripes(Math.floor(t * 5) % 3), X, Yy, z); put(slateC, w, h, X, Yy, 'lighter', a * 0.5, z); }
+      return;
+    }
+    if (k < 1) { tinted(c, w, h, '#000000', X, Yy, z); put(slateC, w, h, X, Yy, 'source-over', a * (1 - k), z); return; }
+    switch (m) {
+      case 'glow': tinted(c, w, h, '#FFFFFF', X, Yy, z); put(slateC, w, h, X, Yy, 'source-over', a * 0.5 * (0.5 - 0.5 * Math.cos(t * 6.2832 / 1.7)), z); break;
+      case 'flash': if ((t * 2.2) % 1 < 0.4) { tinted(c, w, h, '#FFFFFF', X, Yy, z); put(slateC, w, h, X, Yy, 'source-over', a * 0.86, z); } break;
+      case 'hue': tinted(c, w, h, 'hsl(' + ((p.hue + t / 3.2 * 360) % 360) + ',' + Math.round(100 * Math.max(p.sat, 0.5)) + '%,50%)', X, Yy, z); put(slateC, w, h, X, Yy, 'color', a, z); break;   /* once round the wheel, and again */
+      case 'swap':                                                                                                             /* the colour and its opposite, turn about */
+        if ((t * 1.3) % 1 >= 0.5) {
+          if (p.sat < 0.12) { tinted(c, w, h, '#FFFFFF', X, Yy, z); put(slateC, w, h, X, Yy, 'difference', a, z); }
+          else { tinted(c, w, h, 'hsl(' + ((p.hue + 180) % 360) + ',' + Math.round(100 * p.sat) + '%,50%)', X, Yy, z); put(slateC, w, h, X, Yy, 'color', a, z); }
+        }
+        break;
+      case 'heat': tinted(c, w, h, 'rgb(255,96,24)', X, Yy, z); put(slateC, w, h, X, Yy, 'source-over', a * 0.72 * (0.5 - 0.5 * Math.cos(t * 6.2832 / 2)), z); break;      /* toward the colour of a coal and back */
+      case 'ice': tinted(c, w, h, 'rgb(150,225,255)', X, Yy, z); put(slateC, w, h, X, Yy, 'source-over', a * 0.72 * (0.5 - 0.5 * Math.cos(t * 6.2832 / 2.4)), z); break;    /* toward the colour of frost and back */
+      case 'drain': tinted(c, w, h, '#808080', X, Yy, z); put(slateC, w, h, X, Yy, 'saturation', a, z); break;                           /* the colour goes out of it */
+      case 'twinkle': tinted(c, w, h, cells('twinkle', Math.floor(t * 7)), X, Yy, z); put(slateC, w, h, X, Yy, 'source-over', a * 0.78, z); break;
+      case 'shimmer': tinted(c, w, h, cells('shimmer', Math.floor(t * 10)), X, Yy, z); put(slateC, w, h, X, Yy, 'source-over', a * 0.3, z); break;
+      case 'sweep': tinted(c, w, h, bar(t), X, Yy, z); put(slateC, w, h, X, Yy, 'source-over', a * 0.8, z); break;
+      case 'ripple': tinted(c, w, h, ring(t), X, Yy, z); put(slateC, w, h, X, Yy, 'source-over', a * 0.76, z); break;
+      case 'march': tinted(c, w, h, '#000000', X, Yy, z); put(slateC, w, h, X, Yy, 'source-over', a * 0.28, z); tinted(c, w, h, stripes(Math.floor(t * 5) % 3), X, Yy, z); put(slateC, w, h, X, Yy, 'source-over', a * 0.8, z); break;
+    }
+  }
+  var pickOf = {}, moving = false, STILLS = { still: 1, dark: 1, drain: 1 };      /* motions that are a look and not a movement: nothing to draw again for */
+
+  /* ═══ THE MATS — the two pans, once everything is up ═══
+     With the camera on its way, the picture changes only where a colour moves. So what stands still is drawn once a step, on a mat of its own (the base),
+     and every colour that moves gets a mat too: its layer at every place, with whatever stands in front of it cut out. A new picture is then the base
+     and one layer a moving colour, however many places there are: the same motions, by the same code, done once across the mat and not once a place.
+     While it loads, and wherever the mats would be too much to hold, every place is drawn by itself as before. */
+  var mats = null, matsOff = false;
+  function matsMost() { var nv = win.navigator || {}; return (nv.deviceMemory && nv.deviceMemory <= 4) || (!nv.deviceMemory && nv.maxTouchPoints > 0) ? 24e6 : 64e6; }     /* pixels in all: a phone's share, or a desk's */
+  function matsDrop() { if (!mats) return; shut(mats.base); for (var i = 0; i < mats.layers.length; i++) shut(mats.layers[i].c); mats = null; }
+  function matsLay(m, part) {                       /* every place laid on the mats, far place first, as the picture is drawn. part: only what falls in this piece of them, [x, y, w, h] in the picture's measure; the rest is there already */
+    var gs = [m.base.getContext('2d')], i, j, s, L, o, x, y, Y, g;
+    for (i = 0; i < m.layers.length; i++) gs.push(m.layers[i].c.getContext('2d'));
+    for (i = 0; i < gs.length; i++) {
+      g = gs[i]; g.save(); g.setTransform(Q, 0, 0, Q, 0, 0);
+      if (part) { g.beginPath(); g.rect(part[0], part[1], part[2], part[3]); g.clip(); g.clearRect(part[0], part[1], part[2], part[3]); }
+    }
+    for (i = 0; i < slots.length; i++) {
+      s = slots[i]; L = buildAt(s); if (!L || L.state !== 'lit') continue;
+      o = originAt(s.i, s.j, s.k); x = o.x + L.cx; y = o.y + L.cy;
+      if (part && (x >= part[0] + part[2] || x + L.w <= part[0] || y >= part[1] + part[3] || y + L.h <= part[1])) continue;
+      gs[0].drawImage(L.lit, x, y);
+      for (j = 1; j < gs.length; j++) { gs[j].globalCompositeOperation = 'destination-out'; gs[j].drawImage(L.lit, x, y); }      /* a build hides what the builds behind it added */
+      for (j = 0; j < L.layers.length; j++) { Y = L.layers[j]; g = gs[1 + m.at[Y.ink + Y.kind]]; g.globalCompositeOperation = Y.kind === 'light' ? 'lighter' : 'source-over'; g.drawImage(Y.c, x + Y.x, y + Y.y); }
+    }
+    for (i = 0; i < gs.length; i++) {               /* a light's mat is on black all over, as a light's layer is */
+      g = gs[i];
+      if (i && m.layers[i - 1].kind === 'light') { g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#000000'; g.fillRect(0, 0, MW, MH); }
+      g.restore();
+    }
+  }
+  function matsMake() {
+    var w = view.width, h = view.height, at = {}, list = [], rank = {}, i, j, Y, m;
+    for (i = 0; i < S.picks.length; i++) rank[S.picks[i].ink] = i;
+    for (i = 0; i < lots.length; i++) for (j = 0; j < lots[i].layers.length; j++) { Y = lots[i].layers[j]; if (at[Y.ink + Y.kind] == null) { at[Y.ink + Y.kind] = 0; list.push({ ink: Y.ink, kind: Y.kind, c: null, x: 0, y: 0, q: Q }); } }
+    if (!list.length || (list.length + 2) * w * h > matsMost()) return null;
+    list.sort(function (a, b) { return rank[a.ink] - rank[b.ink] || (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0); });      /* in the order a build has them */
+    m = { base: doc.createElement('canvas'), layers: list, at: at, key: '', wraps: 0, steps: 0 }; m.base.width = w; m.base.height = h;
+    for (i = 0; i < list.length; i++) { Y = list[i]; at[Y.ink + Y.kind] = i; Y.c = doc.createElement('canvas'); Y.c.width = w; Y.c.height = h; }
+    matsLay(m, null);
+    return m;
+  }
+  function matsStep() {                             /* the camera has gone a step: everything on the mats moves along by it, and only the piece that came into them is laid */
+    var cs = [mats.base], dx = pan() === 1 ? -Math.round(PX * Q) : 0, dy = pan() === 2 ? Math.round(PY * Q) : 0, i, g;
+    for (i = 0; i < mats.layers.length; i++) cs.push(mats.layers[i].c);
+    for (i = 0; i < cs.length; i++) { g = cs[i].getContext('2d'); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'copy'; g.drawImage(cs[i], dx, dy); g.restore(); }
+    matsLay(mats, pan() === 1 ? [V, 0, PX, MH] : [0, 0, MW, PY]);
+  }
+  function matsFor(t) {                             /* the mats for this step of the camera, made if they are not there. false: every place by itself */
+    var i, L, key;
+    if (matsOff || !panGo) { matsDrop(); return false; }
+    for (i = 0; i < lots.length; i++) { L = lots[i]; if (L.state === 'fail') continue; if (L.state !== 'lit' || (L.dark && night() && t - L.tLit < LIT_MS)) { matsDrop(); return false; } }
+    key = run + ':' + view.width + 'x' + view.height + ':' + slots.length + ':' + lots.length;
+    try {
+      if (mats && mats.key === key && mats.wraps === wraps) return true;
+      if (mats && mats.key === key && mats.wraps === wraps - 1) { matsStep(); mats.wraps = wraps; mats.steps++; return true; }
+      matsDrop();
+      mats = matsMake();
+    } catch (e) { matsDrop(); matsOff = true; }       /* a browser that will not hold them: not asked again on this page */
+    if (!mats) return false;
+    mats.key = key; mats.wraps = wraps;
+    return true;
+  }
+
+  /* ═══ the play ═══
+     steps: the lines in order; the step the picture changes before is marked. ph: on (something is still printing or building) · wait (the purple square is up) ·
+     end (the page is over: the menu is up, or the page is on its way to the next) · bench (the tool's bench: no words, everything up) */
+  var steps = [], turnAt = 1e9, hasOthers = false, startUp = false, si = 0, ph = 'idle', up = false, popAt = 0, popN = 0, settled = 0, held = null, menu = null, away = false, raf = 0;
+  function plan() {
+    var lines = (S.lines || []).map(function (x) { return String(x == null ? '' : x).replace(/\s+/g, ' ').trim(); }).filter(function (x) { return x !== ''; }), T;
+    hasOthers = S.show !== 'one'; startUp = S.show === 'all' || S.show === 'all-one' || pan() > 0;
+    steps = (lines.length ? lines : ['']).map(function (x) { return { text: x, turn: false }; });
+    turnAt = 1e9;
+    if (S.show === 'one-all' || S.show === 'all-one') {
+      T = Math.max(1, Math.min(steps.length, S.turn | 0));
+      if (T < steps.length) steps[T].turn = true; else steps.push({ text: '', turn: true });     /* a turn after the last line: the picture changes, and waits once more */
+      turnAt = T;
+    }
+    if (M) { M.long = 0; steps.forEach(function (s) { if (s.text.length > M.long) M.long = s.text.length; }); }
+  }
+  function upAt(i) { return hasOthers && (startUp !== (i >= turnAt)); }
+  function hideMenu() { if (menu) { if (menu.parentNode) menu.parentNode.removeChild(menu); menu = null; } }
+  function begin() {
+    plan(); t0 = now(); camX = 0; camY = 0; wraps = 0; panT0 = 0; panGo = false; place();
+    wantLots();
+    if (bench) { ph = 'bench'; up = hasOthers; popAt = 0; popN = 0; dirty = true; kick(); poolStart(); feed(); return; }
+    enter(0, 'fresh');
+    poolStart(); feed();
+  }
+  function snap() {                                 /* the others as this step has them, at once: nothing is built again */
+    for (var i = 0, L; i < lots.length; i++) {
+      L = lots[i]; if (L.first) continue;
+      if (up) { if (L.lit && (L.state === 'ready' || L.state === 'pop' || L.state === 'sink')) { L.state = 'lit'; L.tLit = -1e9; } }
+      else if (L.state === 'pop' || L.state === 'lit' || L.state === 'sink') L.state = 'ready';
+    }
+  }
+  function enter(i, how) {
+    var st = steps[i], F, k, L;
+    hideMenu(); away = false; si = i; ph = 'on'; settled = 0; held = null;
+    up = upAt(i);
+    if (how === 'fresh') {                          /* from the top: the first goes up again in view, the others are kept and come up again without being built again */
+      F = first();
+      if (F && F.lit && mainLot !== F) { strip(F); F.state = 'wait'; }
+      for (k = 0; k < lots.length; k++) { L = lots[k]; if (!L.first && (L.state === 'pop' || L.state === 'lit' || L.state === 'sink')) L.state = 'ready'; }
+      popN = 0; popAt = now() + (startUp ? 0 : 260);
+      if (pan()) { camX = 0; camY = 0; wraps = 0; panT0 = 0; panGo = false; place(); }          /* a pan starts over where it began: every showing is the same */
+      say(st.text, LEAD_MS);
+    } else if (how === 'on' && st.turn) {           /* the turn: the picture first, and its line when the picture is there */
+      popN = 0; popAt = now() + 260;
+      held = st.text; say('', 0);
+    } else { snap(); say(st.text, LEAD_MS); }
+    dirty = true; kick();
+  }
+  function showMenu() {                             /* the template's only menu, and only at the end */
+    hideMenu();
+    var m = make('div', 'position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.6);font-family:' + FONT.replace(/"/g, "'"));
+    m.className = 'rs-end';
+    m.innerHTML = '<div style="background:' + PAPER + ';border:3px solid ' + INK + ';padding:14px;min-width:240px;max-width:86%;text-align:center;color:' + INK + '">' +
+      '<div style="font-size:13px;font-weight:700;letter-spacing:0.08em;margin-bottom:10px">END OF SCENE</div>' +
+      '<button type="button" data-rs="replay" style="font:inherit;font-size:14px;font-weight:700;letter-spacing:0.06em;min-height:56px;width:100%;border:2px solid ' + INK + ';background:' + INK + ';color:#FFFFFF;cursor:pointer;border-radius:0">REPLAY</button>' +
+      '<div style="font-size:12px;color:#555555;margin-top:10px;line-height:1.5">SPACE or tap right: next &middot; B or tap left: back</div></div>';
+    host.appendChild(m); menu = m;
+  }
+  function finish() {
+    var mine = run;
+    ph = 'end'; monoMore(false);
+    if (O.after) {                                  /* somewhere to go on to, perhaps: asked first. none: nowhere, the menu. still: is the page still waiting here? */
+      away = true;
+      try { O.after(function () { if (run === mine && ph === 'end' && away) { away = false; showMenu(); } }, function () { return run === mine && ph === 'end' && away; }, false); }
+      catch (e) { away = false; showMenu(); }
+    } else showMenu();
+    if (O.onEnd) { try { O.onEnd(); } catch (e2) {} }
+  }
+  function next() {
+    if (!live || bench) return;
+    if (ph === 'end') { if (!away) enter(0, 'fresh'); return; }                 /* REPLAY. On its way to the next page, a press does nothing */
+    if (ph === 'wait') { monoMore(false); if (si + 1 < steps.length) enter(si + 1, 'on'); else finish(); return; }
+    if (ph === 'on' && !pr.done) land();            /* a press while a line prints lands the line. A build takes the time it takes */
+  }
+  function back() {
+    if (!live || bench) return;
+    if (ph === 'end') { hideMenu(); away = false; ph = 'wait'; monoMore(true); return; }       /* back from the end: the last picture and its line */
+    enter(Math.max(0, si - 1), 'back');
+  }
+  function othersUp() { for (var i = 0, L; i < lots.length; i++) { L = lots[i]; if (!L.first && L.state !== 'fail' && !(L.state === 'lit' && now() - L.tLit >= LIT_MS)) return false; } return true; }
+  function othersDown() { for (var i = 0, L; i < lots.length; i++) { L = lots[i]; if (!L.first && (L.state === 'pop' || L.state === 'lit' || L.state === 'sink')) return false; } return true; }
+  function kick() { if (!raf && live) raf = win.requestAnimationFrame(tick); }
+  function tick() {
+    raf = 0;
+    if (!live) return;
+    var t = now(), busy = false, i, L, F = first(), far = null, ok1, ok2;
+    if (lastTick && sinceDraw < 3 && t - lastTick < 1000) {                      /* the frames that follow a drawing say what it cost, wherever the drawing itself is done */
+      sinceDraw++; if (t - lastTick > costly) costly = t - lastTick;
+      fxGap = Math.max(FX_MS, Math.min(250, 3 * costly));
+    }
+    lastTick = t;
+    /* the page's own building: the first; then builds the tool has kept, one a frame; then, where no worker can, the rest */
+    if (!mainLot && F) {
+      if (F.state === 'wait' && !(bench && cache[seedOf(F)])) mainBegin(F);
+      else if (F.state !== 'rise') {
+        L = nextKept();
+        if (L) { try { wear(L, cache[seedOf(L)]); } catch (e) { failed(L, e); } busy = true; }
+        else if (!alive() && !poolOK) { L = nextWaiting(); if (L) mainBegin(L); }
+      }
+    }
+    if (mainLot) { mainStep(); busy = true; t = now(); }
+    /* the others come up, the nearest that is built, a little sooner each time; or go, the farthest first */
+    if (hasOthers && t >= popAt) {
+      if (up) { for (i = 0; i < lots.length; i++) if (lots[i].state === 'ready') { L = lots[i]; L.state = 'pop'; L.t0 = t; popN++; popAt = t + Math.max(GAP_MIN, GAP_MS * Math.pow(GAP_K, popN)); break; } }
+      else {
+        for (i = lots.length - 1; i > 0; i--) if (lots[i].state === 'lit' && !lots[i].first) { far = lots[i]; break; }
+        if (far) { far.state = 'sink'; far.t0 = t; popN++; popAt = t + Math.max(GAP_MIN, GAP_MS * Math.pow(GAP_K, popN)); }
+      }
+    }
+    for (i = 0; i < lots.length; i++) {
+      L = lots[i];
+      if (L.state === 'pop') { busy = true; dirty = true; if (t - L.t0 >= POP_MS) { L.state = 'lit'; L.tLit = t; } }
+      else if (L.state === 'sink') { busy = true; dirty = true; if (t - L.t0 >= POP_MS + (night() ? LIT_MS : 0)) L.state = 'ready'; }
+      else if (L.state === 'lit' && t - L.tLit < LIT_MS + 40) { busy = true; dirty = true; }
+      else if (L.state === 'ready' && up) busy = true;
+      else if (L.state === 'lit' && !up && !L.first) busy = true;
+    }
+    /* the words wait for the picture, and the purple square for both */
+    if (ph === 'on') {
+      ok1 = F && (F.state === 'fail' || (F.state === 'lit' && t - F.tLit >= LIT_MS));
+      ok2 = !hasOthers || (up ? othersUp() : othersDown());
+      if (held != null) {
+        if (ok1 && ok2) { if (!settled) settled = t; if (t - settled >= REST_MS) { i = held; held = null; if (i) say(i, 0); else { ph = 'wait'; monoMore(true); } } else busy = true; }
+        else settled = 0;
+      } else if (pr.done && ok1 && ok2) { ph = 'wait'; monoMore(true); }
+      else if (F && F.state === 'lit' && !ok1) busy = true;
+    } else if (ph === 'bench' && F && F.state === 'lit' && !benchTold && (!hasOthers || othersUp())) { benchTold = true; tell({ full: counts() }); }
+    /* the two pans: once everything is up the camera sets off, and goes on for as long as the page is watched */
+    if (pan() && (PX || PY)) {
+      if (!panT0 && F && (F.state === 'fail' || (F.state === 'lit' && t - F.tLit >= LIT_MS)) && othersUp()) { if (panGo) { panT0 = t; dirty = true; } else { panGo = true; dirty = true; busy = true; } }      /* one frame to lay the mats, then off */
+      if (panT0) {
+        i = PAN_SPEED * HALF * (t - panT0) / 1000; ok1 = PX || PY; ok2 = Math.floor(i / ok1);
+        if (ok2 !== wraps) { wraps = ok2; dirty = true; }
+        if (PX) camX = i - ok2 * ok1; else camY = i - ok2 * ok1;
+        place(); busy = true;
+      }
+    }
+    if (moving && t - lastDraw >= fxGap) dirty = true;
+    if (moving) busy = true;
+    if (dirty) { dirty = false; lastDraw = t; draw(t); drawMs = now() - t; drawN++; sinceDraw = 0; costly = drawMs; }      /* colours that move are drawn again no oftener than the drawing can bear */
+    if (busy) kick();
+  }
+  var benchTold = false, fxGap = FX_MS, drawMs = 0, drawN = 0, lastTick = 0, sinceDraw = 9, costly = 0;
+  function counts() { var c = {}, i; for (i = 0; i < lots.length; i++) c[lots[i].state] = (c[lots[i].state] || 0) + 1; return c; }
+  function ease(p) { p = p < 0 ? 0 : p > 1 ? 1 : p; return 1 - (1 - p) * (1 - p); }
+  function drawLit(L, x, y, a, ts) {                /* a lot with its lights on, at strength a: the build, then each colour that moves. While a pan loads nothing moves yet: a light is simply on, and the motions start with the camera */
+    var rest = pan() > 0 && !panT0, i, Y, p;
+    vx.globalAlpha = a; vx.drawImage(L.lit, x, y);
+    for (i = 0; i < L.layers.length; i++) {
+      Y = L.layers[i]; p = pickOf[Y.ink];
+      if (rest && p && !STILLS[p.m]) { if (Y.kind === 'light') put(Y.c, Y.c.width, Y.c.height, x + Y.x, y + Y.y, 'lighter', a, Y.q || 1); continue; }
+      move(Y, x, y, a, ts); if (p && !STILLS[p.m]) moving = true;
+    }
+    vx.globalAlpha = 1; vx.globalCompositeOperation = 'source-over';
+  }
+  function drawLot(L, o, t, ts, nt, home) {         /* one build at one place. home: the place where the first build goes up in view */
+    var x = o.x + L.cx, y = o.y + L.cy, hh, k, src;
+    if (L.state === 'rise') { if (home && mainLot === L && arcCanvas) { vx.globalAlpha = nt ? DARK : 1; vx.drawImage(arcCanvas, o.x, o.y); vx.globalAlpha = 1; } }      /* the frame's own canvas, as far as the build has got: by night it goes up in the dark */
+    else if (L.state === 'pop') { src = nt && L.dark ? L.dark : L.lit; hh = Math.max(1, Math.min(L.h, Math.round(L.h * ease((t - L.t0) / POP_MS)))); vx.drawImage(src, 0, L.h - hh, L.w, hh, x, y + L.h - hh, L.w, hh); }
+    else if (L.state === 'lit') {
+      k = nt && L.dark ? (t - L.tLit) / LIT_MS : 1;
+      if (k < 1) { vx.drawImage(L.dark, x, y); drawLit(L, x, y, k < 0 ? 0 : k, ts); }
+      else drawLit(L, x, y, 1, ts);
+    } else if (L.state === 'sink') {                /* its lights go out, then it goes down the way it came */
+      k = nt && L.dark ? (t - L.t0) / LIT_MS : 1; src = nt && L.dark ? L.dark : L.lit;
+      if (k < 1) { vx.drawImage(L.dark, x, y); drawLit(L, x, y, 1 - k, ts); }
+      else { hh = Math.max(0, Math.min(L.h, Math.round(L.h * (1 - ease((t - L.t0 - (nt && L.dark ? LIT_MS : 0)) / POP_MS))))); if (hh > 0) vx.drawImage(src, 0, L.h - hh, L.w, hh, x, y + L.h - hh, L.w, hh); }
+    }
+  }
+  function draw(t) {
+    var i, L, s, ts = (t - t0) / 1000, nt = night(), list;
+    vx.setTransform(1, 0, 0, 1, 0, 0); vx.globalAlpha = 1; vx.globalCompositeOperation = 'source-over';
+    vx.fillStyle = '#000000'; vx.fillRect(0, 0, view.width, view.height);
+    moving = false;
+    if (pan() && matsFor(t)) {                      /* everything is up and the camera is on its way: the base, then one layer a colour that moves */
+      vx.drawImage(mats.base, 0, 0);
+      vx.setTransform(Q, 0, 0, Q, 0, 0);
+      for (i = 0; i < mats.layers.length; i++) { L = mats.layers[i]; move(L, 0, 0, 1, ts); s = pickOf[L.ink]; if (s && !STILLS[s.m]) moving = true; }
+      vx.globalAlpha = 1; vx.globalCompositeOperation = 'source-over';
+      return;
+    }
+    vx.setTransform(Q, 0, 0, Q, 0, 0);
+    if (pan()) {                                    /* the two pans: every place on the mat, in the order that puts the right build in front */
+      for (i = 0; i < slots.length; i++) { s = slots[i]; L = buildAt(s); if (L) drawLot(L, originAt(s.i, s.j, s.k), t, ts, nt, !s.i && !s.j && !s.k && !wraps); }
+      return;
+    }
+    list = lots.slice().sort(function (a, b) { return (a.i + a.j) - (b.i + b.j) || a.i - b.i; });
+    for (i = 0; i < list.length; i++) drawLot(list[i], origin(list[i]), t, ts, nt, true);       /* far lot first, near lot last: nothing on one lot can stand in front of a lot nearer the eye */
+  }
+
+  /* ---- keys and taps: the template's ---- */
+  function typing(e) { var t = e.target, n = t && t.tagName; return n === 'INPUT' || n === 'TEXTAREA' || n === 'SELECT' || (t && t.isContentEditable); }
+  function onKey(e) {
+    if (!live || bench || e.altKey || e.ctrlKey || e.metaKey || typing(e)) return;
+    var k = e.key;
+    if (k === ' ' || k === 'Spacebar' || k === 'ArrowRight' || k === 'Enter') { e.preventDefault(); if (!e.repeat) next(); }
+    else if (k === 'b' || k === 'B' || k === 'ArrowLeft' || k === 'Backspace') { e.preventDefault(); if (!e.repeat) back(); }
+  }
+  function onTap(e) {
+    if (!live || bench) return;
+    var t = e.target, a = null;
+    while (t && t !== host && !a) { a = t.getAttribute ? t.getAttribute('data-rs') : null; t = t.parentNode; }
+    if (a === 'replay') { if (!away) enter(0, 'fresh'); return; }
+    if (a === 'layout') { flip(); if (M && M.sw.blur) M.sw.blur(); return; }
+    if (a === 'invert') { invert(); if (M && M.iv.blur) M.iv.blur(); return; }
+    if (a === 'more') { next(); return; }
+    if (a === 'own') return;                        /* a button of whoever holds the stage (the tool's CLOSE) */
+    if (ph === 'end') return;                       /* the menu is up: its button, or a key */
+    /* a waiting line goes on by its purple square, or by SPACE. A tap anywhere else on the words only shows where the square is.
+       Off the words, the left third is back, and the rest shows the square too */
+    var r = host.getBoundingClientRect(), waiting = ph === 'wait';
+    if (waiting && M && e.target && M.el.contains(e.target)) monoNudge();
+    else if (e.clientX - r.left < r.width / 3) back();
+    else if (waiting) monoNudge();
+    else next();
+  }
+  doc.addEventListener('keydown', onKey);
+  host.addEventListener('click', onTap);
+  win.addEventListener('resize', fit);
+  if (win.ResizeObserver) { try { new win.ResizeObserver(fit).observe(host); } catch (e) {} }
+
+  /* ---- a scene comes in ---- */
+  function clean(sc) {
+    sc = sc || {};
+    var s = { script: String(sc.script || ''), seed: (+sc.seed || 0) >>> 0, show: /^(one|one-all|all|all-one|pan-across|pan-up)$/.test(sc.show) ? sc.show : 'one', most: Math.max(1, Math.min(24, (sc.most | 0) || 13)), far: !!sc.far,
+              box: Array.isArray(sc.box) && sc.box.length === 4 && sc.box.every(function (v) { return typeof v === 'number' && isFinite(v); }) ? sc.box.slice() : null,
+              turn: sc.turn == null ? 1 : sc.turn | 0, lines: Array.isArray(sc.lines) ? sc.lines.slice() : [], view: sc.view === 'day' ? 'day' : 'night',
+              inks: Array.isArray(sc.inks) && sc.inks.length ? sc.inks.slice(0, 12) : null, under: typeof sc.under === 'number' ? sc.under : null, tall: typeof sc.tall === 'number' ? sc.tall : null, picks: [] }, seen = {};
+    pickOf = {};
+    (Array.isArray(sc.picks) ? sc.picks : []).forEach(function (p) {
+      var ink = p && (p.ink | 0), m = p && MOTIONS.indexOf(p.m) >= 0 && p.m !== 'still' ? p.m : '', to = p && Array.isArray(p.to) && p.to.length >= 3 ? [p.to[0] & 255, p.to[1] & 255, p.to[2] & 255] : null, k, hs;
+      if (!s.inks || !(ink >= 1 && ink <= s.inks.length) || seen[ink] || (!m && !to)) return;
+      seen[ink] = 1; k = to || s.inks[ink - 1]; hs = hueOf(k);
+      s.picks.push({ ink: ink, m: m, to: to }); pickOf[ink] = { m: m || 'still', hue: hs.h, sat: hs.s };
+    });
+    return s;
+  }
+  function stop() {
+    var i;
+    live = false; started = false; run++;
+    if (raf) { win.cancelAnimationFrame(raf); raf = 0; }
+    stopPrint(); poolStop(); poolOK = true; mainLot = null; hideMenu(); monoDrop(); matsDrop();
+    for (i = 0; i < lots.length; i++) strip(lots[i]);
+    lots = []; byKey = {}; ph = 'idle'; away = false; held = null; moving = false;
+  }
+  function forget() { for (var k in cache) if (cache.hasOwnProperty(k)) shut(cache[k].day); cache = {}; cacheSig = ''; }
+  function play(scene, o) {
+    var sig;
+    stop();
+    S = clean(scene); O = o || {}; bench = !!O.bench; benchTold = false; HALF = S.far ? 4 : 2; fxGap = FX_MS; lastTick = 0; sinceDraw = 9; matsOff = false; camX = 0; camY = 0; wraps = 0; panT0 = 0; panGo = false; slots = [];
+    sig = S.script + '\n' + JSON.stringify(S.inks);
+    if (!O.keep || sig !== cacheSig) forget();
+    if (O.keep) cacheSig = sig;
+    live = true;
+    if (!bench) monoMake();
+    fit();                                          /* a stage opened before it has a size starts when it has one */
+    return api;
+  }
+  function inkAt(clientX, clientY) {                /* the tool: which colour of the build is under a point of the screen. 0: none */
+    if (!live || !V) return 0;
+    var r = view.getBoundingClientRect(), X = Math.floor((clientX - r.left) * MW / r.width), Y = Math.floor((clientY - r.top) * MH / r.height), i, L, o, sx, sy, id, list, s;
+    function at(L2, o2) { if (!L2 || L2.state !== 'lit' || !L2.ids) return 0; sx = X - (o2.x + L2.cx); sy = Y - (o2.y + L2.cy); return sx < 0 || sy < 0 || sx >= L2.w || sy >= L2.h ? 0 : L2.ids[sy * L2.w + sx]; }
+    if (pan()) { for (i = slots.length - 1; i >= 0; i--) { s = slots[i]; id = at(buildAt(s), originAt(s.i, s.j, s.k)); if (id) return id; } return 0; }
+    list = lots.slice().sort(function (a, b) { return (b.i + b.j) - (a.i + a.j) || b.i - a.i; });
+    for (i = 0; i < list.length; i++) { L = list[i]; o = origin(L); id = at(L, o); if (id) return id; }
+    return 0;
+  }
+  var api = {
+    play: play, stop: stop, next: next, back: back, replay: function () { if (live && !bench) enter(0, 'fresh'); }, flip: flip, invert: invert, inkAt: inkAt, forget: forget, motions: MOTIONS.slice(),
+    at: function () {                               /* for whoever checks the page: where the play is */
+      return { step: si, steps: steps.length, phase: ph, up: up, away: away, lots: lots.length, states: counts(), printed: pr.n, of: pr.text.length, text: pr.text,
+               workers: pool.filter(function (P) { return P.st !== 'dead'; }).length, workersOK: poolOK, side: V, under: UNDER, moving: moving, waiting: !!(M && M.waiting), menu: !!menu,
+               far: HALF === 4, mat: [MW, MH], places: slots.length, cam: [Math.round(camX), Math.round(camY)], rounds: wraps, panning: !!panT0, drawMs: Math.round(drawMs * 10) / 10, draws: drawN, gap: Math.round(fxGap), q: Q, mats: mats ? mats.layers.length : 0, matSteps: mats ? mats.steps : 0 };
+    },
+    lots: function () { return lots.map(function (L) { return { i: L.i, j: L.j, state: L.state, seed: seedOf(L), w: L.w, h: L.h, tries: L.tries, layers: L.layers.map(function (y) { return y.ink + ':' + y.kind; }) }; }); },
+    scene: function () { return S; },
+    mats: function (how) { if (how !== 'keep') { matsOff = !how; matsDrop(); } dirty = true; kick(); }      /* for whoever checks the page: the pans drawn a place at a time (false), or on mats laid afresh (true), or once more as they are ('keep') */
+  };
+  return api;
+};
+</script>
+<script id="next">
+function ROSTRUM_NEXT(doc, win) {
+  /* A page with a place in a story carries it in its head, in a meta line named chain: the scene, a word, and the page's
+     number in that scene, written as one name, museum03. The page's file is called the same, museum03.html. The last
+     page of a scene may carry one more, named chain-then: the scene that follows.
+     When the page is over it looks beside itself, on the site it was served from, for the next number of its own scene
+     (museum04.html) and, failing that, for the first page of the scene that follows (outro01.html). It goes to the
+     first one that is there. With neither, it ends by itself.
+     "There" is more than an answer from the site: the file has to say that very name in its own chain line. A site that
+     answers every address with a page of its own cannot send the story astray, and neither can a file put up under
+     another page's name.
+     It looks while the page still plays (look), by asking for the file itself: by the time the page is over the answer
+     is known, and the browser has had the file it is about to open. Only the first of the file is read here; the rest
+     runs through unread. A page opened off a disk cannot ask, and ends by itself.
+     Nothing here belongs to one tool. A page made any other way joins a story the same way: its file named for its
+     place, the chain line in its head, this function as it stands, and after() called when the page is over. */
+  function meta(name) { var m = doc.querySelector('meta[name="' + name + '"]'); return m ? String(m.getAttribute('content') || '') : ''; }
+  var here = /^([a-z][a-z0-9-]{0,23})(\d\d)$/.exec(meta('chain')), then = meta('chain-then');
+  var state = 'idle', target = '', waiting = [];
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+  function names() {                                                     /* where to look, in order */
+    var list = [];
+    if (here && +here[2] < 99) list.push(here[1] + two(+here[2] + 1));
+    if (here && /^[a-z][a-z0-9-]{0,23}$/.test(then) && then !== here[1]) list.push(then + '01');
+    return list;
+  }
+  function says(text, name) {                                            /* does this file say, in its own head, that it is the page of that name? */
+    var head = String(text).slice(0, 20000), tag = /<meta\b[^>]*>/gi, m;
+    while ((m = tag.exec(head))) if (/\bname\s*=\s*["']chain["']/i.test(m[0])) return new RegExp('\\bcontent\\s*=\\s*["\']' + name + '["\']').test(m[0]);
+    return false;
+  }
+  function first(r) {                                                    /* the first of an answer, enough to hold its head. The rest is let run through unread: the browser has had the whole file, and no long text is built while the page plays */
+    if (!r.body || !r.body.getReader || !win.TextDecoder) return r.text();
+    var rd = r.body.getReader(), dec = new win.TextDecoder(), got = '';
+    return new Promise(function (ok) {
+      var told = false;
+      function tell() { if (!told) { told = true; ok(got); } }
+      (function pump() {
+        rd.read().then(function (x) {
+          if (x.done) { tell(); return; }
+          if (!told) { got += dec.decode(x.value.length > 80000 ? x.value.subarray(0, 80000) : x.value, { stream: true }); if (got.length >= 20000) tell(); }   /* a site close by hands the whole file over as one piece: only its first is made into text */
+          pump();
+        }, tell);
+      })();
+    });
+  }
+  function settle(url) { if (state === 'known') return; state = 'known'; target = url; var w = waiting; waiting = []; for (var i = 0; i < w.length; i++) w[i](); }
+  function look() {
+    if (state !== 'idle') return;
+    state = 'looking';
+    var list = names(), i = 0;
+    (function step() {
+      if (i >= list.length || !win.fetch || !/^https?:$/.test(String(win.location.protocol))) { settle(''); return; }   /* nothing more to ask for, or no site to ask: a page off a disk */
+      var name = list[i++], url = name + '.html';
+      try {
+        win.fetch(url, { credentials: 'same-origin' })
+          .then(function (r) { if (!r.ok) throw new Error('not there'); return first(r); })
+          .then(function (t) { if (says(t, name)) settle(url); else step(); }, function () { step(); });
+      } catch (e) { step(); }
+    })();
+  }
+  /* The page is over. none: called when there is nowhere to go, and the page ends by itself. still: asked just before
+     anything is done; false when the reader has gone back into the page meanwhile. drawn: true when the page has only
+     now changed what it shows (a flash gone dark, say): that is let reach the screen before the page leaves, a seventh
+     of a second on. All three may be left out. */
+  function after(none, still, drawn) {
+    var did = false, since = +new Date();
+    function leave() { if (still && !still()) return; win.location.href = target; }
+    function act() {
+      if (did) return; did = true; if (still && !still()) return;
+      if (!target) { if (none) none(); return; }
+      var wait = drawn ? 150 - (+new Date() - since) : 0;
+      if (wait > 0) win.setTimeout(leave, wait); else leave();
+    }
+    if (state === 'known') { act(); return; }
+    waiting.push(act);
+    look();
+    win.setTimeout(function () { if (state !== 'known') { target = ''; act(); } }, 6000);   /* a site that has not answered six seconds on: the page ends by itself this once. The answer, when it comes, counts the next time the page is over */
+  }
+  return { here: here ? here[0] : '', scene: here ? here[1] : '', number: here ? +here[2] : 0, then: then, names: names, says: says, look: look, after: after,
+           known: function () { return state === 'known' ? (target || 'nowhere') : ''; } };
+}
+</script>
+<script id="cockpit">
+/* ═══ THE COCKPIT — this tool's own buttons ═══════════════════════════════════
+   A script comes in, the stage builds it, and six trays set how a page will show it: SCRIPT, SHOW, WORDS, COLOUR, ANIMATE, FINISH.
+   What is on the stage above the trays is the stage a saved page carries, run here as a bench: no words, everything up, colours moving.
+   PLAY runs it as the page will. Nothing here builds anything itself. */
+(function () {
+  'use strict';
+  var REV = 'r419x';
+  function $(id) { return document.getElementById(id); }
+  function all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+  var stage = ROSTRUM_STAGE($('rs-host'));
+  var MOTIONS = [['flicker', 'FLICKER'], ['twinkle', 'TWINKLE'], ['flash', 'FLASH'], ['blink', 'BLINK'], ['glow', 'GLOW'], ['shimmer', 'SHIMMER'], ['hue', 'HUE'], ['swap', 'SWAP'],
+                 ['heat', 'HEAT'], ['ice', 'ICE'], ['drain', 'DRAIN'], ['dark', 'DARK'], ['sweep', 'SWEEP'], ['ripple', 'RIPPLE'], ['march', 'MARCH'], ['still', 'STILL']];
+  var BLACK = [12, 12, 14], WHITE = [250, 250, 246];
+  var SHOWS = { 'one': 'one', 'one-all': 'one, then all', 'all': 'all at once', 'all-one': 'all, then one', 'pan-across': 'pan across', 'pan-up': 'pan up' };
+
+  /* what a page will be made of. picks: by colour number, {m, to} */
+  var ST = { script: '', name: '', label: '', seed: 0, show: 'one', most: 13, view: 'night', far: false, lines: [], turn: 1, picks: {}, inks: null, under: null, tall: null, box: null, info: null, err: '' };
+  var AT = { last: false, was: '' }, saves = 0, tab = 'script', playing = false, sel = 0, editing = -1, busy = false, full = null;
+
+  function hex2(v) { v = Math.max(0, Math.min(255, Math.round(v))); return (v < 16 ? '0' : '') + v.toString(16); }
+  function hex(c) { return '#' + hex2(c[0]) + hex2(c[1]) + hex2(c[2]); }
+  function same(a, b) { return !!a && !!b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2]; }
+  function say(id, text, kind) { var e = $(id); e.textContent = text; e.classList.toggle('bad', kind === 'bad'); e.classList.toggle('warn', kind === 'warn'); }
+  function flash(btn, ok) { btn.classList.add(ok ? 'ok' : 'no'); setTimeout(function () { btn.classList.remove('ok'); btn.classList.remove('no'); }, 900); }
+  function newSeed() { return (Math.random() * 4294967296) >>> 0; }
+  function fileSafe(s) { return String(s || 'script').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'script'; }
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+  function nameIn(text) { var m = /(?:const|let|var)\s+NAME\s*=\s*(['"])(.*?)\1/.exec(text); return m ? m[2] : ''; }
+
+  /* ---- the scene, as the stage and a page take it ---- */
+  function picksOut() {
+    var out = [], k, p;
+    if (ST.inks) for (k = 1; k <= ST.inks.length; k++) { p = ST.picks[k]; if (p && (p.m || p.to)) out.push(p.to ? { ink: k, m: p.m || '', to: p.to } : { ink: k, m: p.m }); }
+    return out;
+  }
+  function sceneOf(forPage) {
+    var s = { tool: 'ROSTRUM', rev: REV, kind: 'script', name: ST.name || 'SCRIPT', seed: ST.seed, show: ST.show, most: ST.most, turn: ST.turn, view: ST.view, lines: ST.lines.slice() }, p = picksOut();
+    if (ST.far) s.far = true;
+    if (p.length) s.picks = p;
+    if (ST.inks && (p.length || !forPage)) s.inks = ST.inks;        /* a page carries the colours only when it does something by colour */
+    if (ST.under != null) s.under = ST.under;
+    if (ST.tall != null) s.tall = ST.tall;
+    if (ST.box) s.box = ST.box;
+    s.script = ST.script;
+    return s;
+  }
+
+  /* ---- the stage above the trays ---- */
+  function report(o) {
+    if (!o) return;
+    if (o.error) { ST.err = o.error; busy = false; paintAll(); return; }
+    if (o.first) {
+      ST.err = ''; ST.name = o.first.name || nameIn(ST.script) || 'SCRIPT'; ST.label = o.first.label || ''; ST.info = { cubes: o.first.cubes, ms: o.first.ms };
+      if (o.first.inks) ST.inks = o.first.inks;
+      if (o.first.under != null) { ST.under = o.first.under; ST.tall = o.first.tall; }
+      if (o.first.box) ST.box = o.first.box;
+      busy = ST.show !== 'one'; keep(); paintAll();
+    }
+    if (o.full) { busy = false; full = o.full; paintAll(); }
+  }
+  var refreshT = 0;
+  function refresh() {                              /* the stage shows what the trays say */
+    clearTimeout(refreshT);
+    if (!ST.script) { stage.stop(); busy = false; paintAll(); return; }
+    busy = true; full = null; ST.err = '';
+    stage.play(sceneOf(false), playing ? { keep: true, report: report } : { bench: true, keep: true, report: report });
+    paintAll();
+  }
+  function soon() { clearTimeout(refreshT); refreshT = setTimeout(refresh, 60); }
+  function setPlaying(on) {
+    if (on && !ST.script) return;
+    playing = !!on; $('stageBox').classList.toggle('play', playing);
+    refresh();
+  }
+
+  /* ---- everything on the screen, from ST ---- */
+  function paintAll() {
+    var n = ST.lines.length, po = picksOut(), nc = po.filter(function (q) { return q.to; }).length, nm = po.filter(function (q) { return q.m; }).length, i, lots = 0, inkTab = tab === 'colour' || tab === 'animate';
+    if (full) for (i in full) if (full.hasOwnProperty(i) && i !== 'fail') lots += full[i];
+    $('status').textContent = ST.script ? (ST.name || 'SCRIPT') + (ST.info ? ' · ' + String(ST.info.cubes).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' CUBES' : '') + (full && ST.show !== 'one' ? ' · ' + lots + (isPan() ? ' BUILDS' : ' LOTS') : '') : 'SCRIPT SCENES';
+    $('stageSay').textContent = !ST.script ? 'PASTE A SCRIPT TO BEGIN' : ST.err ? 'THE SCRIPT STOPPED: ' + ST.err : '';
+    $('stageSay').classList.toggle('err', !!ST.err);
+    $('work').classList.toggle('on', busy && !!ST.script && !ST.err && !playing);
+    $('stageBox').classList.toggle('pickable', inkTab && !playing && !!ST.inks);
+    $('playBtn').classList.toggle('hidden', !ST.script || !!ST.err);
+    $('tScript').textContent = ST.script ? (ST.name || 'in').toLowerCase() : 'none yet';
+    $('tShow').textContent = SHOWS[ST.show];
+    $('tWords').textContent = n ? n + (n === 1 ? ' line' : ' lines') : 'no lines';
+    $('tColour').textContent = nc ? nc + ' repainted' : 'as it is';
+    $('tAnimate').textContent = nm ? nm + ' moving' : 'still';
+    $('tFinish').textContent = atPlace().at || 'save';
+    all('#tabs button').forEach(function (b) { b.setAttribute('aria-selected', b.getAttribute('data-tab') === tab ? 'true' : 'false'); });
+    all('.pane').forEach(function (p) { p.classList.toggle('on', p.id === 'p' + tab.charAt(0).toUpperCase() + tab.slice(1)); });
+    paintScript(); paintShow(); paintWords(); paintInks(); atSay();
+  }
+  function paintScript() {
+    if (ST.err) say('hScript', 'THE SCRIPT STOPPED: ' + ST.err + '. NOTHING IS WRONG WITH THE TOOL: PASTE ANOTHER.', 'bad');
+    else if (!ST.script) say('hScript', 'ONE SCRIPT A PAGE. PASTE IT HERE, OR OPEN ITS .TXT.');
+    else say('hScript', (ST.name || 'SCRIPT') + (ST.info ? ' · BUILT IN ' + (Math.round(ST.info.ms / 100) / 10) + ' S' : ' · BUILDING') + (ST.label ? ' · ' + ST.label : ''));
+  }
+  function isPan() { return ST.show === 'pan-across' || ST.show === 'pan-up'; }
+  function paintShow() {
+    all('[data-show]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-show') === ST.show ? 'true' : 'false'); });
+    all('[data-most]').forEach(function (b) { b.setAttribute('aria-pressed', +b.getAttribute('data-most') === ST.most ? 'true' : 'false'); b.textContent = isPan() && b.getAttribute('data-most') === '24' ? '23' : b.getAttribute('data-most'); });
+    $('mostRow').classList.toggle('hidden', ST.show === 'one');
+    $('mostLab').textContent = isPan() ? 'OF' : 'UP TO'; $('mostLab2').textContent = isPan() ? 'BUILDS' : 'LOTS';
+    $('viewBtn').innerHTML = ST.view === 'day' ? 'BY DAY<span class="sub">the frame\u2019s bake</span>' : 'BY NIGHT<span class="sub">its own lights</span>';
+    $('farBtn').innerHTML = ST.far ? 'FAR<span class="sub">half the size</span>' : 'NEAR<span class="sub">camera in</span>';
+    $('farBtn').setAttribute('aria-pressed', ST.far ? 'true' : 'false');
+    if (document.activeElement !== $('seed')) $('seed').value = ST.script ? String(ST.seed) : '';
+    say('hShow', ST.show === 'one' ? 'ONE LOT. IT GOES UP A LEVEL AT A TIME AND STAYS.' : ST.show === 'one-all' ? 'ONE GOES UP. AT THE TURN THE REST COME UP ROUND IT, NEAREST FIRST.'
+      : ST.show === 'all' ? 'EVERY LOT COMES UP AS SOON AS IT IS BUILT. NO TURN.' : ST.show === 'all-one' ? 'ALL OF THEM. AT THE TURN THEY GO, THE FAR ONES FIRST, AND THE FIRST IS LEFT.'
+      : ST.show === 'pan-across' ? 'LOAD AND PAN. THE GROUND IS TILED PAST EVERY EDGE. WHEN ALL IS BUILT THE CAMERA MOVES LEVEL, WITHOUT END.' : 'LOAD AND PAN. THE BUILD IS STACKED ABOVE ITSELF, LOWER STOREYS IN FRONT. WHEN ALL IS BUILT THE CAMERA CLIMBS, WITHOUT END.');
+    say('hSeed', !ST.script ? '' : isPan() ? 'SEED ' + ST.seed + '. THE OTHER BUILDS\u2019 SEEDS ARE WORKED OUT FROM IT, AND COME ROUND AGAIN.' : 'SEED ' + ST.seed + '. A PAGE PLAYS IT EVERY TIME. THE OTHER LOTS\u2019 SEEDS ARE WORKED OUT FROM IT.');
+  }
+  function hasTurn() { return ST.show === 'one-all' || ST.show === 'all-one'; }
+  function turnFix() { var n = ST.lines.length; ST.turn = Math.max(1, Math.min(Math.max(1, n), ST.turn | 0)); }
+  function paintWords() {
+    var ol = $('lines'), n = ST.lines.length;
+    turnFix();
+    ol.innerHTML = '';
+    ST.lines.forEach(function (text, i) {
+      var li = document.createElement('li'), b = document.createElement('b'), s = document.createElement('span');
+      b.textContent = String(i + 1); s.textContent = text; li.appendChild(b); li.appendChild(s);
+      li.setAttribute('data-line', String(i)); li.setAttribute('role', 'button');
+      if (i === editing) li.className = 'cur';
+      if (hasTurn() && i === ST.turn && i > 0) li.classList.add('turn');
+      ol.appendChild(li);
+    });
+    $('turnRow').classList.toggle('hidden', !(hasTurn() && n >= 1));
+    $('turnSay').textContent = n < 1 ? '' : ST.turn >= n ? 'THE PICTURE CHANGES AFTER THE LAST LINE' : 'THE PICTURE CHANGES BEFORE LINE ' + (ST.turn + 1);
+    $('turnLess').disabled = ST.turn <= 1; $('turnMore').disabled = ST.turn >= n;
+    $('addBtn').textContent = editing >= 0 ? 'KEEP LINE ' + (editing + 1) : 'ADD LINE';
+    $('delBtn').classList.toggle('hidden', editing < 0); $('cancelBtn').classList.toggle('hidden', editing < 0);
+    say('hWords', !n ? 'NO LINES YET: THE PAGE SHOWS THE PICTURE AND WAITS FOR THE PURPLE SQUARE.' : hasTurn() ? 'THE BAR MARKS THE TURN. TAP A LINE TO CHANGE IT.' : 'TAP A LINE TO CHANGE IT. THE READER GOES ON WITH THE PURPLE SQUARE.');
+  }
+  function pickSay(p, what) { return !p ? '' : what === 'colour' ? (p.to ? 'PAINT' : '') : what === 'animate' ? (p.m ? p.m.toUpperCase() : '') : ((p.to ? 'PAINT' : '') + (p.to && p.m ? '+' : '') + (p.m ? p.m.toUpperCase() : '')); }
+  function swatches(box, what) {                    /* the colours of the build, the lights first: each shows what this menu has set on it */
+    var k, b, i, p;
+    box.innerHTML = '';
+    ST.inks.forEach(function (ink, idx) {
+      k = idx + 1; p = ST.picks[k];
+      b = document.createElement('button'); b.type = 'button'; b.className = 'sw'; b.style.background = hex(p && p.to ? p.to : ink);
+      b.setAttribute('data-ink', String(k));
+      b.setAttribute('aria-label', 'colour ' + k + (ink[3] ? ', a light' : '') + (pickSay(p) ? ', ' + pickSay(p).toLowerCase() : ''));
+      i = document.createElement('i'); i.textContent = pickSay(p, what) || (ink[3] && Math.max(ink[0], ink[1], ink[2]) >= 150 ? 'LIGHT' : ''); if (i.textContent) b.appendChild(i);
+      box.appendChild(b);
+    });
+  }
+  function paintInks() {                            /* two menus on the same colours: COLOUR repaints one, ANIMATE sets one moving */
+    var open = !!ST.inks && sel >= 1 && sel <= ST.inks.length, p = open ? (ST.picks[sel] || {}) : {}, ink = open ? ST.inks[sel - 1] : null, pb, mb, b, i, to, name;
+    ['C', 'M'].forEach(function (x) { $('sws' + x).classList.toggle('hidden', open || !ST.inks); $('one' + x).classList.toggle('hidden', !open); });
+    if (!ST.inks) { say('hColour', ST.script ? 'THE COLOURS COME WHEN THE SCRIPT IS BUILT.' : 'NO SCRIPT YET.'); say('hAnimate', ST.script ? 'THE COLOURS COME WHEN THE SCRIPT IS BUILT.' : 'NO SCRIPT YET.'); return; }
+    if (!open) {
+      swatches($('swsC'), 'colour'); swatches($('swsM'), 'animate');
+      say('hColour', 'REPAINT A COLOUR. TAP ONE, HERE OR ON THE PICTURE. THE LIGHTS COME FIRST.');
+      say('hAnimate', 'SET A COLOUR MOVING. TAP ONE, HERE OR ON THE PICTURE. THE LIGHTS COME FIRST.');
+      return;
+    }
+    name = 'COLOUR ' + sel + (ink[3] && Math.max(ink[0], ink[1], ink[2]) >= 150 ? ', A LIGHT' : '');
+    ['C', 'M'].forEach(function (x) { $('chip' + x).style.background = hex(p.to || ink); });
+    $('sayC').innerHTML = ''; $('sayC').appendChild(document.createTextNode(name)); b = document.createElement('small'); b.textContent = p.to ? 'repainted' + (p.m ? ', and ' + p.m : '') : 'as it is' + (p.m ? ', and ' + p.m : ''); $('sayC').appendChild(b);
+    $('sayM').innerHTML = ''; $('sayM').appendChild(document.createTextNode(name)); b = document.createElement('small'); b.textContent = (p.m || 'still') + (p.to ? ', and repainted' : ''); $('sayM').appendChild(b);
+    say('hColour', 'PICK WHAT IT IS REPAINTED: AS IT IS, BLACK, WHITE, OR ANOTHER COLOUR OF THE BUILD.');
+    say('hAnimate', 'PICK HOW IT MOVES. STILL STOPS IT.');
+    pb = $('paints'); pb.innerHTML = '';
+    [['AS IT IS', null], ['BLACK', BLACK], ['WHITE', WHITE]].concat(ST.inks.map(function (k, idx) { return idx + 1 === sel ? null : ['', [k[0], k[1], k[2]]]; }).filter(Boolean)).forEach(function (o) {
+      to = o[1];
+      b = document.createElement('button'); b.type = 'button'; b.className = 'sw' + (to ? '' : ' none'); if (to) b.style.background = hex(to);
+      b.setAttribute('data-paint', to ? to.join(',') : ''); b.setAttribute('aria-pressed', (to ? same(p.to, to) : !p.to) ? 'true' : 'false');
+      b.setAttribute('aria-label', to ? 'repaint it ' + (o[0] ? o[0].toLowerCase() : hex(to)) : 'leave its colour as it is');
+      if (o[0]) { i = document.createElement('i'); i.textContent = o[0]; b.appendChild(i); }
+      pb.appendChild(b);
+    });
+    mb = $('motions'); mb.innerHTML = '';
+    MOTIONS.forEach(function (m) {
+      b = document.createElement('button'); b.type = 'button'; b.className = 'b'; b.textContent = m[1]; b.setAttribute('data-motion', m[0]);
+      b.setAttribute('aria-pressed', (p.m || 'still') === m[0] ? 'true' : 'false');
+      mb.appendChild(b);
+    });
+  }
+
+  /* ---- SCRIPT ---- */
+  function useScript(text) {
+    text = String(text || '').replace(/^\uFEFF/, '');
+    if (!text.trim()) { say('hScript', 'NOTHING TO USE YET: PASTE A SCRIPT FIRST.', 'warn'); return; }
+    if (!/\bplan\b/.test(text)) { say('hScript', 'THAT IS NOT A SCRIPT OF THE GAME: IT HAS NO plan(seed, knobs).', 'bad'); return; }
+    ST.script = text; ST.name = nameIn(text) || 'SCRIPT'; ST.label = ''; ST.info = null; ST.err = ''; ST.inks = null; ST.picks = {}; ST.under = null; ST.tall = null; ST.box = null; ST.seed = newSeed(); sel = 0; full = null;
+    $('atNum').value = ''; $('atThen').value = ''; AT.last = false;                   /* another script: the scene stays as typed, the number is asked again */
+    keep(); refresh();
+  }
+  function startOver() {
+    ST = { script: '', name: '', label: '', seed: 0, show: 'one', most: 13, view: 'night', far: false, lines: [], turn: 1, picks: {}, inks: null, under: null, tall: null, box: null, info: null, err: '' };
+    sel = 0; editing = -1; full = null; $('src').value = ''; $('line').value = ''; $('atNum').value = ''; $('atThen').value = ''; AT.last = false;
+    stage.stop(); stage.forget(); keep(); tab = 'script'; paintAll();
+  }
+  function arm(btn, label, fn) {                    /* a two-step button: the first tap asks, the second within four seconds does it */
+    var was = btn.innerHTML, t = 0;
+    btn.addEventListener('click', function () {
+      if (btn.classList.contains('armed')) { clearTimeout(t); btn.classList.remove('armed'); btn.innerHTML = was; fn(); return; }
+      btn.classList.add('armed'); btn.textContent = label;
+      t = setTimeout(function () { btn.classList.remove('armed'); btn.innerHTML = was; }, 4000);
+    });
+  }
+
+  /* ---- WORDS ---- */
+  function lineKeep() {
+    var v = $('line').value.replace(/\s+/g, ' ').trim();
+    if (!v) { say('hWords', editing >= 0 ? 'AN EMPTY LINE: USE REMOVE TO TAKE IT OUT.' : 'TYPE THE LINE FIRST.', 'warn'); return; }
+    if (editing >= 0) ST.lines[editing] = v; else { ST.lines.push(v); if (hasTurn() && ST.lines.length === 2) ST.turn = 1; }
+    editing = -1; $('line').value = ''; keep(); soonIfPlaying(); paintAll();
+  }
+  function soonIfPlaying() { if (playing) soon(); }
+
+  /* ---- COLOUR ---- */
+  function setPick(k, change) {
+    var p = ST.picks[k] || { m: '', to: null }, key;
+    for (key in change) if (change.hasOwnProperty(key)) p[key] = change[key];
+    if (p.m === 'still') p.m = '';
+    if (!p.m && !p.to) delete ST.picks[k]; else ST.picks[k] = p;
+    keep(); refresh();
+  }
+
+  /* ---- FINISH: the page's place in a story, as ROSTRUM r417 asks it ---- */
+  function wordOf(v) { return String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); }
+  function atPlace() {                              /* { at, scene, n, then }: the place as typed. {}: none. { bad, el }: not whole yet, why, and which field */
+    var w = wordOf($('atScene').value), raw = $('atNum').value.replace(/\s+/g, ''), n = /^\d{1,2}$/.test(raw) ? +raw : 0, th = AT.last ? wordOf($('atThen').value) : '';
+    if (!w && !raw && !th) return {};
+    if (!w) return { bad: 'TYPE THE SCENE: ONE WORD, LIKE museum.', el: 'atScene' };
+    if (!/^[a-z]/.test(w) || w.length > 24) return { bad: 'A SCENE STARTS WITH A LETTER AND IS 24 LONG AT THE MOST.', el: 'atScene' };
+    if (!n) return { bad: (raw ? 'THE PAGE\u2019S NUMBER IS 01 TO 99.' : 'TYPE THE PAGE\u2019S NUMBER: 01 TO 99.') + ' OR EMPTY THE SCENE FOR A PAGE BY ITSELF.', el: 'atNum' };
+    if (th && (!/^[a-z]/.test(th) || th.length > 24)) return { bad: 'A SCENE STARTS WITH A LETTER AND IS 24 LONG AT THE MOST.', el: 'atThen' };
+    if (th === w) return { bad: 'A SCENE CANNOT FOLLOW ITSELF. LEAVE IT EMPTY IF THE STORY ENDS HERE.', el: 'atThen' };
+    return { at: w + two(n), scene: w, n: n, then: th };
+  }
+  function outName() { var p = atPlace(); return p.at ? p.at + '.html' : fileSafe(ST.name) + '-r' + (saves + 1) + '.html'; }
+  function atSay() {                                /* the fields as they stand, and in words what the page will do when it is over */
+    var p = atPlace(), to = [];
+    ['atScene', 'atNum', 'atThen'].forEach(function (id) { $(id).classList.toggle('bad', !!p.bad && p.el === id); });
+    $('atMore').setAttribute('aria-pressed', AT.last ? 'false' : 'true'); $('atLast').setAttribute('aria-pressed', AT.last ? 'true' : 'false');
+    $('atThenRow').classList.toggle('hidden', !AT.last);
+    say('hDone', !ST.script ? 'NOTHING TO SAVE YET: A PAGE NEEDS A SCRIPT.' : ST.err ? 'THE SCRIPT STOPPED: THERE IS NO PAGE TO SAVE.' : 'NAME THE PAGE FOR ITS PLACE IN THE STORY, AS IN r417. PICTURE PAGES AND SCRIPT PAGES SHARE THE NUMBERS.');
+    if (p.bad) say('hAt', p.bad, 'warn');
+    else if (!p.at) say('hAt', 'NO NAME: A PAGE BY ITSELF. IT ENDS ON REPLAY.' + (AT.was ? ' LAST SAVED HERE: ' + AT.was + '.' : ''));
+    else {
+      if (p.n < 99) to.push(p.scene + two(p.n + 1) + '.html');
+      if (p.then) to.push(p.then + '01.html');
+      say('hAt', to.length ? 'AT ITS END: ' + to[0] + ' IF IT IS THERE' + (to[1] ? ', ELSE ' + to[1] : '') + ', ELSE REPLAY.' : 'AT ITS END: REPLAY. 99 IS THE LAST NUMBER A SCENE HAS.');
+    }
+    $('saveSub').textContent = p.bad ? 'name it first' : outName();
+    $('saveBtn').disabled = !ST.script || !!ST.err || !ST.info; $('copyBtn').disabled = $('saveBtn').disabled;
+  }
+  function atKeep(p) { AT.was = p.at; try { window.localStorage.setItem('rostrum.place.scene', p.scene); window.localStorage.setItem('rostrum.place.last', p.at); } catch (e) {} }
+  function atTidy() {                               /* a field left: it shows what will be written */
+    var raw = $('atNum').value.replace(/\s+/g, '');
+    $('atScene').value = wordOf($('atScene').value); $('atThen').value = wordOf($('atThen').value);
+    if (/^\d{1,2}$/.test(raw) && +raw) $('atNum').value = two(+raw);
+    paintAll();
+  }
+
+  /* ---- a page, written out ---- */
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function lit(o) { return JSON.stringify(o).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029'); }   /* a scene as a script can carry it: no angle bracket of the script's can end the block it sits in */
+  var PAGE_CSS = 'html,body{margin:0;height:100%;background:#000000;overflow:hidden}\n' +
+    'body{color:#1A1A1A;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}\n' +
+    '#rs-host{position:fixed;left:0;top:0;right:0;bottom:0;overflow:hidden;background:#000000;touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;cursor:default}\n' +
+    '@media (hover:none){#rs-host{cursor:pointer}}\n#sim{display:none}';
+  function pageText(place) {
+    var scene = sceneOf(true), title = place && place.at ? place.at : (ST.name || 'SCRIPT') + ' \u00b7 a scene', to = [], note, boot, end = '</' + 'script>';
+    if (place && place.at) { scene.at = place.at; if (place.then) scene.then = place.then; if (place.n < 99) to.push(place.scene + two(place.n + 1) + '.html'); if (place.then) to.push(place.then + '01.html'); }
+    note = '  ' + String(ST.name || 'SCRIPT').replace(/[<>]/g, '').replace(/--/g, '- -') + ' \u00b7 a scene on the game\u2019s own frame, saved by ROSTRUM ' + REV + '.\n' +
+      '  One file, no dependencies. It builds one script where it is watched and shows it ' + (ST.show === 'one' ? 'alone' : ST.show === 'one-all' ? 'alone, then on the lots round it' : ST.show === 'all' ? 'on every lot at once' : ST.show === 'all-one' ? 'on every lot, then alone' : ST.show === 'pan-across' ? 'tiled past every edge, the camera moving level' : 'stacked above itself, the camera climbing') + (ST.far ? ', from far off, ' : ', ') +
+      (ST.lines.length ? ST.lines.length + (ST.lines.length === 1 ? ' line' : ' lines') + ' of words beside it' : 'with no words') + '.\n' +
+      '  The purple square or SPACE goes on. B goes back.\n' +
+      (place && place.at ? '  Its place in the story is ' + place.at + '. When it is over it goes on to ' + (to.length ? to.join(', or else to ') + ', if that page is on the site beside it' : 'nothing: it is page 99') + '; else it ends on REPLAY.\n' : '  It has no place in a story: it ends on REPLAY.\n') +
+      '  id="works" builds the script: the game\u2019s frame, unchanged. id="scene" is the page and the play; its last lines hold the scene, the script in it as text.\n';
+    boot = '(function () {\n  var scene = ' + lit(scene) + ';\n' +
+      '  var stage = ROSTRUM_STAGE(document.getElementById("rs-host"))' + (place && place.at ? ', chain = ROSTRUM_NEXT(document, window)' : '') + ';\n' +
+      '  window.ROSTRUM = { scene: scene, stage: stage' + (place && place.at ? ', chain: chain' : '') + ' };\n' +
+      '  stage.play(scene' + (place && place.at ? ', { after: chain.after }' : '') + ');\n' +
+      (place && place.at ? '  window.setTimeout(chain.look, 2500);\n  window.addEventListener("pageshow", function (e) { if (e.persisted) window.location.reload(); });\n' : '') +
+      '})();';
+    return '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1.0">\n<meta name="color-scheme" content="light only">\n' +
+      '<title>' + esc(title) + '</title>\n' +
+      (place && place.at ? '<meta name="chain" content="' + place.at + '">\n' + (place.then ? '<meta name="chain-then" content="' + place.then + '">\n' : '') : '') +
+      '<' + '!--\n' + note + '-->\n<style>\n' + PAGE_CSS + '\n</style>\n</head>\n<body>\n<div id="rs-host"></div>\n<canvas id="sim" width="2" height="2"></canvas>\n' +
+      '<script id="works">' + $('works').textContent + end + '\n<script id="scene">' + $('player').textContent + (place && place.at ? $('next').textContent : '') + boot + '\n' + end + '\n</body>\n</html>\n';
+  }
+  function pageNow() {                              /* { name, text } or { bad } */
+    var p = atPlace();
+    if (!ST.script || ST.err || !ST.info) return { bad: 'NOTHING TO SAVE YET.' };
+    if (p.bad) return { bad: p.bad };
+    return { name: outName(), text: pageText(p.at ? p : null), place: p.at ? p : null };
+  }
+
+  /* ---- copying and saving: as r417 does them ---- */
+  function copyText(text, btn) {
+    var done = function (ok) { if (btn) flash(btn, ok); };
+    var fallback = function () {
+      var ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.left = '-9999px'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
+      var ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(ta); done(ok);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
+    else fallback();
+  }
+  /* Inside claude.ai a page may not start a download by itself; the page asks for it through `downloads`. Anywhere else the plain way works. */
+  var DL = null, DLP = null, DLknown = false;
+  try { if (window.claude && typeof window.claude.use === 'function') DLP = window.claude.use('downloads').then(function (d) { DL = d || null; DLknown = true; }, function () { DLknown = true; }); } catch (e) {}
+  function saveText(name, text, btn, tell, then) {
+    if (DLP && !DLknown) {
+      tell('ONE MOMENT\u2026');
+      var went = false, goOn = function () { if (went) return; went = true; DLknown = true; saveText(name, text, btn, tell, then); };
+      DLP.then(goOn, goOn); setTimeout(goOn, 2500); return;
+    }
+    if (DL) {
+      DL.save({ filename: name, data: text }).then(function () { flash(btn, true); tell('SAVED AS ' + name); then(); },
+        function (err) {
+          var code = err && err.code;
+          flash(btn, false);
+          tell(code === 'declined' ? 'NOT SAVED: YOU SAID NO. TAP SAVE AGAIN, OR USE COPY.' : code === 'rate_limited' ? 'ONE MOMENT, THEN TAP SAVE AGAIN.' : 'THIS VIEW WILL NOT SAVE A FILE. USE COPY, OR OPEN THE PAGE IN A BROWSER.', 'warn');
+        });
+      return;
+    }
+    var b = new Blob([text], { type: 'text/html' }), a = document.createElement('a');
+    a.href = URL.createObjectURL(b); a.download = name; a.style.display = 'none';
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); document.body.removeChild(a); }, 1500);
+    flash(btn, true); tell('SENT TO YOUR DOWNLOADS AS ' + name + '. NOTHING THERE? USE COPY.'); then();
+  }
+
+  /* ---- what was typed is kept while the tab lives ---- */
+  function keep() {
+    try { window.sessionStorage.setItem('rostrum.r419x', JSON.stringify({ script: ST.script, name: ST.name, seed: ST.seed, show: ST.show, most: ST.most, view: ST.view, far: ST.far, lines: ST.lines, turn: ST.turn, picks: ST.picks, inks: ST.inks, under: ST.under, tall: ST.tall, box: ST.box })); } catch (e) {}
+  }
+  function wake() {
+    var o = null, v;
+    try { o = JSON.parse(window.sessionStorage.getItem('rostrum.r419x') || 'null'); } catch (e) { o = null; }
+    try { v = window.localStorage.getItem('rostrum.place.scene'); if (v && /^[a-z][a-z0-9-]{0,23}$/.test(v)) $('atScene').value = v; AT.was = window.localStorage.getItem('rostrum.place.last') || ''; } catch (e2) {}
+    if (o && typeof o.script === 'string' && o.script) {
+      ST.script = o.script; ST.name = String(o.name || ''); ST.seed = (+o.seed || 0) >>> 0; ST.show = SHOWS[o.show] ? o.show : 'one'; ST.most = [7, 13, 24].indexOf(o.most) >= 0 ? o.most : 13; ST.view = o.view === 'day' ? 'day' : 'night';
+      ST.lines = Array.isArray(o.lines) ? o.lines.map(String) : []; ST.turn = o.turn | 0; ST.picks = o.picks && typeof o.picks === 'object' ? o.picks : {}; ST.inks = Array.isArray(o.inks) ? o.inks : null;
+      ST.under = typeof o.under === 'number' ? o.under : null; ST.tall = typeof o.tall === 'number' ? o.tall : null; ST.far = !!o.far; ST.box = Array.isArray(o.box) && o.box.length === 4 ? o.box : null;
+      $('src').value = ST.script;
+    }
+  }
+
+  /* ---- the buttons ---- */
+  $('tabs').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('button[data-tab]') : null;
+    if (!b) return;
+    tab = b.getAttribute('data-tab'); if (tab !== 'colour' && tab !== 'animate') sel = 0;
+    paintAll();
+  });
+  $('useBtn').addEventListener('click', function () { useScript($('src').value); });
+  $('openBtn').addEventListener('click', function () { $('file').click(); });
+  $('file').addEventListener('change', function () {
+    var f = this.files && this.files[0], r;
+    if (!f) return;
+    r = new FileReader(); r.onload = function () { $('src').value = String(r.result || ''); useScript($('src').value); }; r.onerror = function () { say('hScript', 'THAT FILE WOULD NOT OPEN.', 'bad'); };
+    r.readAsText(f); this.value = '';
+  });
+  $('pasteBtn').addEventListener('click', function () {
+    var btn = this;
+    if (!navigator.clipboard || !navigator.clipboard.readText) { flash(btn, false); say('hScript', 'THIS VIEW MAY NOT READ THE CLIPBOARD: HOLD A FINGER ON THE BOX AND PASTE THERE.', 'warn'); return; }
+    navigator.clipboard.readText().then(function (t) { if (t && t.trim()) { $('src').value = t; flash(btn, true); useScript(t); } else { flash(btn, false); say('hScript', 'THE CLIPBOARD IS EMPTY.', 'warn'); } },
+      function () { flash(btn, false); say('hScript', 'THIS VIEW MAY NOT READ THE CLIPBOARD: HOLD A FINGER ON THE BOX AND PASTE THERE.', 'warn'); });
+  });
+  arm($('overBtn'), 'TAP AGAIN TO CLEAR EVERYTHING', startOver);
+  $('pShow').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('button') : null, v;
+    if (!b) return;
+    if (b.hasAttribute('data-show')) { ST.show = b.getAttribute('data-show'); turnFix(); keep(); refresh(); }
+    else if (b.hasAttribute('data-most')) { ST.most = +b.getAttribute('data-most'); keep(); refresh(); }
+    else if (b.id === 'viewBtn') { ST.view = ST.view === 'day' ? 'night' : 'day'; keep(); refresh(); }
+    else if (b.id === 'farBtn') { ST.far = !ST.far; keep(); refresh(); }
+    else if (b.id === 'seedBtn') { if (!ST.script) return; ST.seed = newSeed(); ST.under = null; ST.tall = null; ST.box = null; $('seed').value = String(ST.seed); stage.forget(); keep(); refresh(); }
+  });
+  function seedTyped() {
+    var raw = $('seed').value.replace(/\s+/g, ''), n = /^\d{1,10}$/.test(raw) ? +raw : NaN;
+    if (!ST.script) return;
+    if (!(n >= 0 && n <= 4294967295)) { say('hSeed', 'A SEED IS A WHOLE NUMBER FROM 0 TO 4294967295.', 'warn'); $('seed').value = String(ST.seed); return; }
+    if (n !== ST.seed) { ST.seed = n; ST.under = null; ST.tall = null; ST.box = null; stage.forget(); keep(); refresh(); }
+  }
+  $('seed').addEventListener('change', seedTyped);
+  $('seed').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); } });
+  $('lines').addEventListener('click', function (e) {
+    var li = e.target.closest ? e.target.closest('li[data-line]') : null;
+    if (!li) return;
+    editing = +li.getAttribute('data-line'); $('line').value = ST.lines[editing] || ''; paintAll(); try { $('line').focus(); } catch (x) {}
+  });
+  $('addBtn').addEventListener('click', lineKeep);
+  $('line').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); lineKeep(); } });
+  arm($('delBtn'), 'TAP AGAIN TO REMOVE', function () { if (editing >= 0) { ST.lines.splice(editing, 1); editing = -1; $('line').value = ''; turnFix(); keep(); paintAll(); } });
+  $('cancelBtn').addEventListener('click', function () { editing = -1; $('line').value = ''; paintAll(); });
+  $('turnLess').addEventListener('click', function () { ST.turn--; turnFix(); keep(); paintAll(); });
+  $('turnMore').addEventListener('click', function () { ST.turn++; turnFix(); keep(); paintAll(); });
+  ['pColour', 'pAnimate'].forEach(function (id) {
+    $(id).addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-ink], [data-other]') : null;
+      if (!b) return;
+      sel = b.hasAttribute('data-ink') ? +b.getAttribute('data-ink') : 0; paintAll();
+    });
+  });
+  $('paints').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-paint]') : null, v;
+    if (!b || !sel) return;
+    v = b.getAttribute('data-paint'); setPick(sel, { to: v ? v.split(',').map(Number) : null });
+  });
+  $('motions').addEventListener('click', function (e) { var b = e.target.closest ? e.target.closest('[data-motion]') : null; if (b && sel) setPick(sel, { m: b.getAttribute('data-motion') }); });
+  $('rs-host').addEventListener('click', function (e) {          /* a tap on the picture, in COLOUR: that colour */
+    if (playing || (tab !== 'colour' && tab !== 'animate') || !ST.inks) return;
+    var id = stage.inkAt(e.clientX, e.clientY);
+    if (id) { sel = id; paintAll(); } else say(tab === 'colour' ? 'hColour' : 'hAnimate', 'NOTHING OF THE BUILD THERE. TAP ON THE BUILD, OR ON A COLOUR BELOW.', 'warn');
+  });
+  $('playBtn').addEventListener('click', function () { setPlaying(true); });
+  $('closeBtn').addEventListener('click', function (e) { e.stopPropagation(); setPlaying(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (!$('sheet').classList.contains('hidden')) $('sheet').classList.add('hidden'); else if (playing) setPlaying(false); } });
+  ['atScene', 'atNum', 'atThen'].forEach(function (id) {
+    $(id).addEventListener('input', paintAll); $(id).addEventListener('change', atTidy); $(id).addEventListener('blur', atTidy);
+    $(id).addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); } });
+  });
+  $('atMore').addEventListener('click', function () { AT.last = false; paintAll(); });
+  $('atLast').addEventListener('click', function () { AT.last = true; paintAll(); });
+  $('saveBtn').addEventListener('click', function () {
+    var p = pageNow(), btn = this;
+    if (p.bad) { flash(btn, false); say('hAt', p.bad, 'warn'); return; }
+    saveText(p.name, p.text, btn, function (t, k) { say('hDone', t, k); }, function () { saves++; if (p.place) atKeep(p.place); atSay(); });
+  });
+  $('copyBtn').addEventListener('click', function () { var p = pageNow(); if (p.bad) { flash(this, false); say('hAt', p.bad, 'warn'); return; } copyText(p.text, this); });
+  $('helpBtn').addEventListener('click', function () { $('sheet').classList.remove('hidden'); });
+  $('sheetClose').addEventListener('click', function () { $('sheet').classList.add('hidden'); });
+
+  /* for whoever checks the tool: its state, the scene, a page as text */
+  window.R419 = { rev: REV, state: function () { return ST; }, scene: sceneOf, stage: stage, use: useScript, page: function () { return pageNow(); }, pageText: pageText, refresh: refresh, play: setPlaying };
+
+  wake();
+  if (ST.script) refresh(); else paintAll();
+})();
+</script>
+</body>
+</html>
