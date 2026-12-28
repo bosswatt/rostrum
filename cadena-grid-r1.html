@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CADENA Grid r1</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #F5F5F0;
+  color: #1A1A1A;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.toolbar {
+  background: #E8E8E4;
+  border-bottom: 2px solid #1A1A1A;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  z-index: 10;
+}
+
+.toolbar h1 {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  margin-right: 8px;
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.toolbar label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #555;
+}
+
+.toolbar input[type="number"] {
+  width: 56px;
+  height: 40px;
+  border: 2px solid #CCC;
+  border-radius: 4px;
+  text-align: center;
+  font-size: 15px;
+  font-family: inherit;
+  background: #fff;
+}
+
+.toolbar input[type="number"]:focus {
+  border-color: #1A1A1A;
+  outline: none;
+}
+
+.toolbar button, .toolbar select {
+  height: 40px;
+  min-width: 56px;
+  padding: 0 14px;
+  border: 2px solid #1A1A1A;
+  border-radius: 4px;
+  background: #F5F5F0;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.toolbar button:active {
+  background: #1A1A1A;
+  color: #F5F5F0;
+}
+
+.toolbar select {
+  cursor: pointer;
+  background: #fff;
+}
+
+.readout {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.readout-cell {
+  font-size: 22px;
+  font-weight: 700;
+  min-width: 56px;
+  text-align: center;
+}
+
+.readout-px {
+  font-size: 13px;
+  color: #555;
+  min-width: 120px;
+}
+
+.canvas-wrap {
+  flex: 1;
+  overflow: auto;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.drop-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 40px;
+  color: #888;
+}
+
+.drop-zone-ring {
+  width: 160px;
+  height: 160px;
+  border: 3px dashed #CCC;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 48px;
+  color: #CCC;
+  transition: border-color 0.15s;
+}
+
+body.dragging .drop-zone-ring {
+  border-color: #1A1A1A;
+  color: #1A1A1A;
+}
+
+.drop-zone p {
+  font-size: 15px;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.drop-zone kbd {
+  background: #E8E8E4;
+  border: 1px solid #CCC;
+  border-radius: 3px;
+  padding: 2px 6px;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+canvas {
+  display: block;
+  cursor: crosshair;
+}
+
+.log-bar {
+  background: #E8E8E4;
+  border-top: 2px solid #1A1A1A;
+  padding: 8px 16px;
+  font-size: 12px;
+  color: #555;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 40px;
+}
+
+.log-bar .log-entries {
+  flex: 1;
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+}
+
+.log-entry {
+  white-space: nowrap;
+  background: #fff;
+  border: 1px solid #CCC;
+  border-radius: 3px;
+  padding: 2px 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.log-entry:active {
+  background: #1A1A1A;
+  color: #F5F5F0;
+}
+
+.btn-copy-log {
+  height: 32px;
+  min-width: 80px;
+  padding: 0 10px;
+  border: 2px solid #1A1A1A;
+  border-radius: 4px;
+  background: #F5F5F0;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-copy-log:active {
+  background: #1A1A1A;
+  color: #F5F5F0;
+}
+
+.zoom-info {
+  font-size: 12px;
+  color: #888;
+  white-space: nowrap;
+}
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <h1>CADENA</h1>
+  <div class="toolbar-group">
+    <label>COLS</label>
+    <input type="number" id="cols" value="24" min="4" max="64">
+  </div>
+  <div class="toolbar-group">
+    <label>ROWS</label>
+    <input type="number" id="rows" value="14" min="4" max="64">
+  </div>
+  <div class="toolbar-group">
+    <label>OPACITY</label>
+    <select id="opacity">
+      <option value="0.25">25%</option>
+      <option value="0.4" selected>40%</option>
+      <option value="0.6">60%</option>
+      <option value="0.8">80%</option>
+    </select>
+  </div>
+  <div class="toolbar-group">
+    <button id="btn-zoom-fit">FIT</button>
+    <button id="btn-zoom-1x">1:1</button>
+    <span class="zoom-info" id="zoom-info"></span>
+  </div>
+  <div class="toolbar-group">
+    <button id="btn-paste">PASTE</button>
+    <button id="btn-export">EXPORT</button>
+  </div>
+  <div class="readout">
+    <div class="readout-cell" id="readout-cell">—</div>
+    <div class="readout-px" id="readout-px">—</div>
+  </div>
+</div>
+
+<div class="canvas-wrap" id="canvas-wrap">
+  <div class="drop-zone" id="drop-zone">
+    <div class="drop-zone-ring">⊞</div>
+    <p>Drop a screenshot here<br>or press <kbd>Ctrl+V</kbd> to paste<br>or click <strong>PASTE</strong></p>
+  </div>
+  <canvas id="grid-canvas" style="display:none;"></canvas>
+</div>
+
+<div class="log-bar">
+  <div class="log-entries" id="log-entries"></div>
+  <button class="btn-copy-log" id="btn-copy-log">COPY LOG</button>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const canvas = $('grid-canvas');
+const ctx = canvas.getContext('2d');
+const wrap = $('canvas-wrap');
+
+let img = null;
+let gridCols = 24;
+let gridRows = 14;
+let gridOpacity = 0.4;
+let zoom = 1;
+let clickLog = [];
+
+// --- Grid label helpers ---
+function colLabel(c) { return String(c + 1); }
+function rowLabel(r) {
+  let s = '';
+  let n = r;
+  do {
+    s = String.fromCharCode(65 + (n % 26)) + s;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return s;
+}
+function cellLabel(c, r) { return rowLabel(r) + colLabel(c); }
+
+// --- Image loading ---
+function loadImage(src) {
+  const i = new Image();
+  i.onload = () => {
+    img = i;
+    $('drop-zone').style.display = 'none';
+    canvas.style.display = 'block';
+    autoFit();
+    draw();
+  };
+  if (typeof src === 'string') {
+    i.src = src;
+  } else {
+    const reader = new FileReader();
+    reader.onload = e => { i.src = e.target.result; };
+    reader.readAsDataURL(src);
+  }
+}
+
+// --- Zoom ---
+function autoFit() {
+  if (!img) return;
+  const wW = wrap.clientWidth - 20;
+  const wH = wrap.clientHeight - 20;
+  zoom = Math.min(wW / img.width, wH / img.height, 1);
+  updateZoomInfo();
+}
+
+function zoom1x() {
+  zoom = 1;
+  updateZoomInfo();
+  draw();
+}
+
+function updateZoomInfo() {
+  $('zoom-info').textContent = Math.round(zoom * 100) + '%';
+}
+
+// --- Drawing ---
+function draw() {
+  if (!img) return;
+  const w = img.width;
+  const h = img.height;
+  const dw = Math.round(w * zoom);
+  const dh = Math.round(h * zoom);
+  canvas.width = dw;
+  canvas.height = dh;
+
+  ctx.imageSmoothingEnabled = zoom < 1;
+  ctx.drawImage(img, 0, 0, dw, dh);
+
+  const cellW = dw / gridCols;
+  const cellH = dh / gridRows;
+
+  // Grid lines
+  ctx.strokeStyle = `rgba(26, 26, 26, ${gridOpacity})`;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let c = 0; c <= gridCols; c++) {
+    const x = Math.round(c * cellW) + 0.5;
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, dh);
+  }
+  for (let r = 0; r <= gridRows; r++) {
+    const y = Math.round(r * cellH) + 0.5;
+    ctx.moveTo(0, y);
+    ctx.lineTo(dw, y);
+  }
+  ctx.stroke();
+
+  // Labels
+  const fontSize = Math.max(9, Math.min(14, Math.floor(cellW / 4)));
+  ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+
+  for (let r = 0; r < gridRows; r++) {
+    for (let c = 0; c < gridCols; c++) {
+      const x = c * cellW;
+      const y = r * cellH;
+      const label = cellLabel(c, r);
+
+      // Background pill for readability
+      const m = ctx.measureText(label);
+      const pw = m.width + 4;
+      const ph = fontSize + 2;
+      ctx.fillStyle = `rgba(245, 245, 240, ${Math.min(gridOpacity + 0.3, 0.85)})`;
+      ctx.fillRect(x + 2, y + 1, pw, ph);
+
+      ctx.fillStyle = `rgba(26, 26, 26, ${Math.min(gridOpacity + 0.2, 0.9)})`;
+      ctx.fillText(label, x + 4, y + 2);
+    }
+  }
+}
+
+// --- Interaction ---
+function canvasToCell(ex, ey) {
+  const rect = canvas.getBoundingClientRect();
+  const cx = ex - rect.left;
+  const cy = ey - rect.top;
+  const c = Math.floor(cx / (canvas.width / gridCols));
+  const r = Math.floor(cy / (canvas.height / gridRows));
+  if (c < 0 || c >= gridCols || r < 0 || r >= gridRows) return null;
+
+  // Pixel coords in original image space
+  const cellW = img.width / gridCols;
+  const cellH = img.height / gridRows;
+  const pxCenterX = Math.round(c * cellW + cellW / 2);
+  const pxCenterY = Math.round(r * cellH + cellH / 2);
+
+  return {
+    col: c, row: r,
+    label: cellLabel(c, r),
+    px: { x: pxCenterX, y: pxCenterY },
+    pxRange: {
+      x1: Math.round(c * cellW),
+      y1: Math.round(r * cellH),
+      x2: Math.round((c + 1) * cellW),
+      y2: Math.round((r + 1) * cellH)
+    }
+  };
+}
+
+canvas.addEventListener('mousemove', e => {
+  const cell = canvasToCell(e.clientX, e.clientY);
+  if (!cell) return;
+  $('readout-cell').textContent = cell.label;
+  $('readout-px').textContent = `center: (${cell.px.x}, ${cell.px.y})`;
+});
+
+canvas.addEventListener('click', e => {
+  const cell = canvasToCell(e.clientX, e.clientY);
+  if (!cell) return;
+
+  const entry = {
+    cell: cell.label,
+    center: `${cell.px.x},${cell.px.y}`,
+    range: `${cell.pxRange.x1},${cell.pxRange.y1}→${cell.pxRange.x2},${cell.pxRange.y2}`
+  };
+  clickLog.push(entry);
+
+  const el = document.createElement('span');
+  el.className = 'log-entry';
+  el.textContent = `${entry.cell} (${entry.center})`;
+  el.title = `range: ${entry.range}`;
+  el.onclick = () => {
+    navigator.clipboard.writeText(`${entry.cell}: center(${entry.center}) range(${entry.range})`);
+    el.textContent = '✓ copied';
+    setTimeout(() => { el.textContent = `${entry.cell} (${entry.center})`; }, 800);
+  };
+  $('log-entries').appendChild(el);
+  $('log-entries').scrollLeft = $('log-entries').scrollWidth;
+});
+
+// --- Controls ---
+$('cols').addEventListener('change', e => {
+  gridCols = Math.max(4, Math.min(64, parseInt(e.target.value) || 24));
+  e.target.value = gridCols;
+  draw();
+});
+
+$('rows').addEventListener('change', e => {
+  gridRows = Math.max(4, Math.min(64, parseInt(e.target.value) || 14));
+  e.target.value = gridRows;
+  draw();
+});
+
+$('opacity').addEventListener('change', e => {
+  gridOpacity = parseFloat(e.target.value);
+  draw();
+});
+
+$('btn-zoom-fit').addEventListener('click', () => { autoFit(); draw(); });
+$('btn-zoom-1x').addEventListener('click', zoom1x);
+
+$('btn-export').addEventListener('click', () => {
+  if (!img) return;
+  const link = document.createElement('a');
+  link.download = 'cadena-grid.png';
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+});
+
+$('btn-copy-log').addEventListener('click', () => {
+  if (!clickLog.length) return;
+  const text = clickLog.map(e => `${e.cell}: center(${e.center}) range(${e.range})`).join('\n');
+  navigator.clipboard.writeText(text).then(() => {
+    $('btn-copy-log').textContent = '✓ COPIED';
+    setTimeout(() => { $('btn-copy-log').textContent = 'COPY LOG'; }, 800);
+  });
+});
+
+$('btn-paste').addEventListener('click', async () => {
+  try {
+    const items = await navigator.clipboard.read();
+    for (const item of items) {
+      for (const type of item.types) {
+        if (type.startsWith('image/')) {
+          const blob = await item.getType(type);
+          loadImage(blob);
+          return;
+        }
+      }
+    }
+  } catch (err) {
+    console.log('Paste failed:', err);
+  }
+});
+
+// --- Drag and drop ---
+document.addEventListener('dragover', e => {
+  e.preventDefault();
+  document.body.classList.add('dragging');
+});
+
+document.addEventListener('dragleave', e => {
+  if (e.relatedTarget === null) document.body.classList.remove('dragging');
+});
+
+document.addEventListener('drop', e => {
+  e.preventDefault();
+  document.body.classList.remove('dragging');
+  const file = e.dataTransfer.files[0];
+  if (file && file.type.startsWith('image/')) loadImage(file);
+});
+
+// --- Paste ---
+document.addEventListener('paste', e => {
+  const items = e.clipboardData.items;
+  for (const item of items) {
+    if (item.type.startsWith('image/')) {
+      loadImage(item.getAsFile());
+      return;
+    }
+  }
+});
+
+// --- Keyboard ---
+document.addEventListener('keydown', e => {
+  if (!img) return;
+  if (e.key === '+' || e.key === '=') { zoom = Math.min(zoom * 1.25, 4); updateZoomInfo(); draw(); }
+  if (e.key === '-') { zoom = Math.max(zoom / 1.25, 0.1); updateZoomInfo(); draw(); }
+});
+</script>
+</body>
+</html>

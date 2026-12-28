@@ -1,0 +1,2471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>APEX R1</title>
+<style>
+:root{
+  --bg:#F5F5F0; --ink:#1A1A1A; --sec:#555555; --meta:#888888;
+  --inset:#E8E8E4; --line:#CCCCCC; --heavy:#1A1A1A;
+  --ok:#1F7A33; --err:#B3261E;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+html{background:var(--bg);}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  color:var(--ink); background:var(--bg);
+  max-width:760px; margin:0 auto; padding:12px 12px 60px;
+}
+header{border-bottom:3px solid var(--heavy); padding:8px 2px 10px; margin-bottom:14px;}
+header h1{font-size:20px; letter-spacing:0.06em;}
+header .tag{color:var(--sec); font-size:13px; margin-top:3px;}
+
+.panel{background:#FFFFFF; border:1px solid var(--line); margin-bottom:14px;}
+.panel .hd{
+  display:flex; justify-content:space-between; align-items:baseline;
+  border-bottom:2px solid var(--heavy); padding:9px 12px;
+  font-size:13px; font-weight:700; letter-spacing:0.08em;
+}
+.panel .hd .r{font-weight:400; color:var(--meta); font-size:12px; letter-spacing:0.03em;}
+.panel .bd{padding:12px;}
+.hidden{display:none !important;}
+
+/* drop zone */
+#zone{
+  border:2px dashed var(--heavy); background:#FFFFFF; cursor:pointer;
+  padding:34px 16px; text-align:center; margin-bottom:14px; outline:none;
+}
+#zone.slim{padding:16px;}
+#zone:focus-visible{outline:3px solid var(--ink); outline-offset:2px;}
+#zone.busy{border-style:solid;}
+#zone.busy #zoneMsg::after{content:""; display:inline-block; width:10px; height:10px;
+  border-radius:50%; background:var(--ink); margin-left:10px; vertical-align:middle;
+  animation:pulse 0.9s ease-in-out infinite;}
+@keyframes pulse{0%,100%{opacity:0.15;}50%{opacity:1;}}
+#zone.err{border-color:var(--err);}
+#zone.err #zoneMsg{color:var(--err);}
+#zoneMsg{font-size:15px; font-weight:700; letter-spacing:0.05em;}
+#zoneHint{font-size:13px; color:var(--sec); margin-top:6px;}
+#demoBtn{margin-top:12px;}
+
+/* buttons — big hit targets */
+button{
+  font:inherit; font-size:13px; font-weight:700; letter-spacing:0.05em;
+  color:var(--ink); background:var(--inset); border:1px solid var(--heavy);
+  min-height:44px; padding:10px 16px; cursor:pointer;
+}
+button[aria-pressed="true"]{background:var(--ink); color:#FFFFFF;}
+.btnrow{display:flex; flex-wrap:wrap; gap:8px;}
+
+/* champion / result */
+#badge{font-size:12px; font-weight:700; letter-spacing:0.08em; margin-bottom:8px; color:var(--sec);}
+#badge.pick{color:var(--ok);}
+#svgimg{display:block; width:100%; height:auto; background:#FFFFFF; border:1px solid var(--line);}
+#scoreWrap{background:var(--inset); border:1px solid var(--line); height:22px; margin:10px 0 6px; position:relative;}
+#scoreBar{height:100%; width:0%; background:var(--ok); transition:width 0.5s ease;}
+#scoreNum{position:absolute; right:8px; top:2px; font-size:13px; font-weight:700;}
+#scoreBreak,#candInfo{font-size:12px; color:var(--sec);}
+#candInfo{margin-top:8px;}
+
+/* leaderboard rows — whole row is the hit target */
+.brow{display:flex; width:100%; text-align:left; gap:10px; align-items:center;
+  min-height:64px; padding:8px 10px; background:#FFFFFF; border:1px solid var(--line);
+  margin-bottom:8px; cursor:pointer; font:inherit; color:var(--ink);}
+.brow:last-child{margin-bottom:0;}
+.brow[aria-pressed="true"]{background:var(--inset); border-color:var(--heavy); border-width:2px; color:var(--ink);}
+.brow.champ{border-left:5px solid var(--ok);}
+.brow canvas{width:72px; height:auto; flex:0 0 72px; border:1px solid var(--line);
+  image-rendering:pixelated; background:#FFF;}
+.brow .bl{min-width:0;}
+.brow .bn{font-size:13px; font-weight:700; letter-spacing:0.05em;}
+.brow .bs{font-size:12px; color:var(--sec); margin-top:2px; font-variant-numeric:tabular-nums;}
+.brow .pk{margin-left:auto; flex:0 0 auto; font-size:11px; font-weight:700;
+  color:var(--ok); letter-spacing:0.08em;}
+
+/* comparator + source canvases */
+#cmpCanvas,#srcCanvas{display:block; width:100%; height:auto; image-rendering:pixelated;
+  border:1px solid var(--line); background:#FFF;}
+#cmpTag{font-size:12px; color:var(--sec); margin:8px 0;}
+
+/* stage log */
+.stage{padding:9px 0; border-bottom:1px solid var(--line);}
+.stage:last-child{border-bottom:none;}
+.stage .nm{font-size:12px; font-weight:700; letter-spacing:0.08em;}
+.stage.run .nm::after{content:" …"; color:var(--meta);}
+.stage.done .nm::after{content:" ✓"; color:var(--ok);}
+.stage .info{font-size:13px; color:var(--sec); margin-top:2px;}
+.chips{display:flex; flex-wrap:wrap; gap:6px; margin-top:7px;}
+.chip{font-size:12px; color:var(--sec); background:var(--inset); border:1px solid var(--line); padding:4px 8px;}
+.chip.win{border-color:var(--ok); color:var(--ok); font-weight:700;}
+.chip.rej{opacity:0.55;}
+
+footer{font-size:12px; color:var(--meta); line-height:1.6; margin-top:4px;}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>APEX R1</h1>
+  <div class="tag">SQUINT × LINEFINDER — two engines, one referee, zero knobs</div>
+</header>
+
+<div id="zone" tabindex="0" role="button" aria-label="Load an image">
+  <div id="zoneMsg">TAP TO LOAD AN IMAGE</div>
+  <div id="zoneHint">or drop / paste one anywhere on the page</div>
+  <button id="demoBtn" type="button">RUN TEST PATTERN</button>
+  <input id="file" type="file" accept="image/*" hidden>
+</div>
+
+<div id="champPanel" class="panel hidden">
+  <div class="hd">RESULT <span class="r" id="champMeta"></span></div>
+  <div class="bd">
+    <div id="badge"></div>
+    <img id="svgimg" alt="vector result">
+    <div id="scoreWrap"><div id="scoreBar"></div><span id="scoreNum"></span></div>
+    <div id="scoreBreak"></div>
+    <div id="candInfo"></div>
+    <div class="btnrow" style="margin-top:12px;">
+      <button id="saveBtn" type="button">DOWNLOAD SVG</button>
+      <button id="copyBtn" type="button">COPY SVG</button>
+    </div>
+  </div>
+</div>
+
+<div id="boardPanel" class="panel hidden">
+  <div class="hd">LEADERBOARD <span class="r">tap a row to inspect</span></div>
+  <div class="bd" id="board"></div>
+</div>
+
+<div id="cmpPanel" class="panel hidden">
+  <div class="hd">SANITY OVERLAY <span class="r">viewed candidate vs source</span></div>
+  <div class="bd">
+    <canvas id="cmpCanvas" width="96" height="72"></canvas>
+    <div id="cmpTag"></div>
+    <div class="btnrow">
+      <button id="blinkBtn" type="button" aria-pressed="true">BLINK</button>
+      <button id="cmpSrcBtn" type="button" aria-pressed="false">SOURCE</button>
+      <button id="cmpVecBtn" type="button" aria-pressed="false">VECTOR</button>
+      <button id="cmpDiffBtn" type="button" aria-pressed="false">DIFF</button>
+    </div>
+  </div>
+</div>
+
+<div id="stagePanel" class="panel hidden">
+  <div class="hd">PIPELINE <span class="r"><span id="gradeCount">0</span> referee grades</span></div>
+  <div class="bd" id="stages"></div>
+</div>
+
+<div id="srcPanel" class="panel hidden">
+  <div class="hd">SOURCE <span class="r" id="srcMeta"></span></div>
+  <div class="bd"><canvas id="srcCanvas" width="96" height="72"></canvas></div>
+</div>
+
+<footer>
+  APEX runs both house engines on every image and lets a referee — not you — pick the output.
+  SQUINT contributes its guaranteed-coverage KD rectangle partition (the edge master: solidly
+  bounded, no gaps, ever). LINEFINDER contributes full label-map segmentation (the artist:
+  traced organic regions, median colors). MASCARA is promoted to a shared pass: its features
+  are lifted out of BOTH engines' inputs and redrawn on top as crisp primitives. Five candidate
+  compositions — each solo engine, each with MASCARA, and the APEX STACK (SQUINT base coat
+  under LINEFINDER detail work) — are rasterized and graded against one source-snapshot truth:
+  40% per-pixel color · 22% block structure · 25% edge fidelity · 13% salient features.
+  Sweeps use the knee rule (simplest result within 1.2 pts of best). Highest total wins,
+  smaller file breaks ties. Single input, no sliders — the tool grades itself.
+</footer>
+
+<script>
+/*LF3 CORE — carried verbatim from linefinder-v3_0*/
+/* =====================================================================
+   LINEFINDER v3 CORE — image → simple SVG regions + major colors.
+
+   v2 post-mortem drove this architecture:
+     v2 = one subject outline + ≤6 greedy "feature" shapes. Anything the
+     greedy pass skipped simply didn't exist (holes), the base fill was
+     the biggest k-means cluster (figure/ground flips on gray-heavy
+     boards), and per-pixel labels went straight to the tracer with no
+     spatial cleanup (staircase fringe).
+
+   v3 = full label-map segmentation:
+     1  downsample            box filter, working raster A
+     2  palette               median-cut seeds + Lloyd, in OKLab
+     3  label cleanup         3×3 mode filter, then absorb sub-threshold
+                              islands into the neighbor with the longest
+                              shared border   ← the stage v2 was missing
+     4  vectorize everything  trace EVERY surviving region, render
+                              back-to-front by area — gaps impossible
+     5  simplify honestly     collinear merge + Douglas-Peucker + snap
+                              near-axis edges to true 90° (no blob smoothing)
+     6  sanity check          kept from v2, repurposed: it no longer
+                              gates shapes one by one, it picks the
+                              palette size k (smallest k within 1.2 pts
+                              of the best score) and reports the match %.
+   ===================================================================== */
+const LF3=(function(){
+"use strict";
+
+/* ---------- raster helpers ---------- */
+function makeRaster(w,h,fill){
+  const r={w,h,data:new Uint8ClampedArray(w*h*4)};
+  if(fill)for(let i=0;i<w*h;i++){const o=i*4;r.data[o]=fill[0];r.data[o+1]=fill[1];r.data[o+2]=fill[2];r.data[o+3]=255;}
+  else for(let i=3;i<w*h*4;i+=4)r.data[i]=255;
+  return r;
+}
+function boxDownscale(src,maxDim){
+  const sc=Math.min(1,maxDim/Math.max(src.w,src.h));
+  const w=Math.max(1,Math.round(src.w*sc)),h=Math.max(1,Math.round(src.h*sc));
+  if(w===src.w&&h===src.h){const r=makeRaster(w,h);r.data.set(src.data);return r;}
+  const r=makeRaster(w,h),d=r.data,sd=src.data;
+  for(let y=0;y<h;y++){
+    const sy0=Math.floor(y*src.h/h),sy1=Math.max(sy0+1,Math.floor((y+1)*src.h/h));
+    for(let x=0;x<w;x++){
+      const sx0=Math.floor(x*src.w/w),sx1=Math.max(sx0+1,Math.floor((x+1)*src.w/w));
+      let cr=0,cg=0,cb=0,n=0;
+      for(let sy=sy0;sy<sy1;sy++){const row=sy*src.w;
+        for(let sx=sx0;sx<sx1;sx++){const o=(row+sx)*4;cr+=sd[o];cg+=sd[o+1];cb+=sd[o+2];n++;}}
+      const o=(y*w+x)*4;d[o]=cr/n;d[o+1]=cg/n;d[o+2]=cb/n;d[o+3]=255;
+    }
+  }
+  return r;
+}
+function hex(c){return "#"+[0,1,2].map(i=>Math.max(0,Math.min(255,Math.round(c[i]))).toString(16).padStart(2,"0")).join("");}
+function darken(c,f){return [c[0]*(1-f),c[1]*(1-f),c[2]*(1-f)];}
+function colDist(a,b){const dr=a[0]-b[0],dg=a[1]-b[1],db=a[2]-b[2];return Math.sqrt(dr*dr+dg*dg+db*db);}
+function r1(v){return Math.round(v*10)/10;}
+
+/* ---------- STAGE: OKLab — cluster where distance means what eyes mean.
+   v2 clustered in RGB: shadows split one green into three clusters and
+   centroid averaging produced the gray-sage mud. Chroma (a,b) is weighted
+   up so shading stays inside a hue instead of splitting it. ---------- */
+const CHROMA_W=1.7;
+function s2l(c){c/=255;return c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4);}
+function rgbToOk(r,g,b){
+  const R=s2l(r),G=s2l(g),B=s2l(b);
+  const l=Math.cbrt(0.4122214708*R+0.5363325363*G+0.0514459929*B);
+  const m=Math.cbrt(0.2119034982*R+0.6806995451*G+0.1073969566*B);
+  const s=Math.cbrt(0.0883024619*R+0.2817188376*G+0.6299787005*B);
+  return [0.2104542553*l+0.7936177850*m-0.0040720468*s,
+          (1.9779984951*l-2.4285922050*m+0.4505937099*s)*CHROMA_W,
+          (0.0259040371*l+0.7827717662*m-0.8086757660*s)*CHROMA_W];
+}
+
+/* ---------- STAGE: palette — median cut seeds + Lloyd, deterministic ---------- */
+function quantize(r,k){
+  const {w,h}=r,d=r.data,n=w*h;
+  const ok=new Float32Array(n*3);
+  for(let i=0;i<n;i++){const o=i*4,v=rgbToOk(d[o],d[o+1],d[o+2]);ok[i*3]=v[0];ok[i*3+1]=v[1];ok[i*3+2]=v[2];}
+  const stride=Math.max(1,Math.floor(n/20000));
+  const idx=[];for(let i=0;i<n;i+=stride)idx.push(i);
+  let boxes=[idx];
+  while(boxes.length<k){
+    let bi=-1,bc=-1,br=-1;
+    for(let b=0;b<boxes.length;b++){
+      if(boxes[b].length<2)continue;
+      for(let c=0;c<3;c++){
+        let mn=1e9,mx=-1e9;
+        for(const i of boxes[b]){const v=ok[i*3+c];if(v<mn)mn=v;if(v>mx)mx=v;}
+        if(mx-mn>br){br=mx-mn;bi=b;bc=c;}
+      }
+    }
+    if(bi<0||br<=1e-6)break;
+    const box=boxes[bi];box.sort((p,q)=>ok[p*3+bc]-ok[q*3+bc]);
+    const mid=box.length>>1;
+    boxes.splice(bi,1,box.slice(0,mid),box.slice(mid));
+  }
+  let centers=boxes.map(b=>{
+    let x=0,y=0,z=0;for(const i of b){x+=ok[i*3];y+=ok[i*3+1];z+=ok[i*3+2];}
+    return [x/b.length,y/b.length,z/b.length];
+  });
+  for(let it=0;it<10;it++){
+    const acc=centers.map(()=>[0,0,0,0]);
+    for(const i of idx){
+      let bi=0,bd=Infinity;
+      for(let c=0;c<centers.length;c++){
+        const dx=ok[i*3]-centers[c][0],dy=ok[i*3+1]-centers[c][1],dz=ok[i*3+2]-centers[c][2];
+        const dist=dx*dx+dy*dy+dz*dz;
+        if(dist<bd){bd=dist;bi=c;}
+      }
+      const a=acc[bi];a[0]+=ok[i*3];a[1]+=ok[i*3+1];a[2]+=ok[i*3+2];a[3]++;
+    }
+    centers=centers.map((c,i)=>acc[i][3]?[acc[i][0]/acc[i][3],acc[i][1]/acc[i][3],acc[i][2]/acc[i][3]]:c);
+  }
+  /* dedupe: forcing k onto an image with fewer real colors leaves
+     phantom edge-blend clusters — merge centers closer than MERGE_EPS
+     (weighted by population) until every survivor is visually distinct */
+  const MERGE_EPS=0.033;
+  {
+    const cnt=new Array(centers.length).fill(0);
+    for(const i of idx){
+      let bi=0,bd=Infinity;
+      for(let c=0;c<centers.length;c++){
+        const dx=ok[i*3]-centers[c][0],dy=ok[i*3+1]-centers[c][1],dz=ok[i*3+2]-centers[c][2];
+        const dist=dx*dx+dy*dy+dz*dz;
+        if(dist<bd){bd=dist;bi=c;}
+      }
+      cnt[bi]++;
+    }
+    let live=centers.map((c,i)=>({c,n:cnt[i]})).filter(e=>e.n>0);
+    for(;;){
+      let pi=-1,pj=-1,pd=Infinity;
+      for(let i=0;i<live.length;i++)for(let j=i+1;j<live.length;j++){
+        const dx=live[i].c[0]-live[j].c[0],dy=live[i].c[1]-live[j].c[1],dz=live[i].c[2]-live[j].c[2];
+        const d=Math.sqrt(dx*dx+dy*dy+dz*dz);
+        if(d<pd){pd=d;pi=i;pj=j;}
+      }
+      if(pd>=MERGE_EPS||pi<0)break;
+      const a=live[pi],b=live[pj],n=a.n+b.n;
+      a.c=[(a.c[0]*a.n+b.c[0]*b.n)/n,(a.c[1]*a.n+b.c[1]*b.n)/n,(a.c[2]*a.n+b.c[2]*b.n)/n];
+      a.n=n;live.splice(pj,1);
+    }
+    centers=live.map(e=>e.c);
+  }
+  const labels=new Int16Array(n);
+  for(let i=0;i<n;i++){
+    let bi=0,bd=Infinity;
+    for(let c=0;c<centers.length;c++){
+      const dx=ok[i*3]-centers[c][0],dy=ok[i*3+1]-centers[c][1],dz=ok[i*3+2]-centers[c][2];
+      const dist=dx*dx+dy*dy+dz*dz;
+      if(dist<bd){bd=dist;bi=c;}
+    }
+    labels[i]=bi;
+  }
+  return {labels,k:centers.length};
+}
+
+/* ---------- STAGE: label cleanup — the stage v2 skipped ----------
+   Pass A: 3×3 majority vote flattens single-pixel fringe (ties keep self).
+   Pass B: connected components; anything under minArea is absorbed into
+   whichever neighboring label it shares the longest border with. Loop
+   until stable — small islands merging can create new small islands. */
+function modeFilter(labels,w,h,passes,kMax){
+  let src=labels;
+  const cnt=new Int32Array(kMax);
+  for(let p=0;p<passes;p++){
+    const out=new Int16Array(w*h);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      cnt.fill(0);
+      for(let dy=-1;dy<=1;dy++){const yy=y+dy;if(yy<0||yy>=h)continue;
+        for(let dx=-1;dx<=1;dx++){const xx=x+dx;if(xx<0||xx>=w)continue;
+          cnt[src[yy*w+xx]]++;}}
+      const self=src[y*w+x];let best=self;
+      for(let c=0;c<kMax;c++)if(cnt[c]>cnt[best])best=c;
+      out[y*w+x]=best;
+    }
+    src=out;
+  }
+  return src;
+}
+function componentsOf(labels,w,h){
+  const comp=new Int32Array(w*h).fill(-1),sizes=[],labOf=[],stack=[];
+  for(let s=0;s<w*h;s++){
+    if(comp[s]>=0)continue;
+    const id=sizes.length,lab=labels[s];let cnt=0;
+    stack.length=0;stack.push(s);comp[s]=id;
+    while(stack.length){
+      const i=stack.pop();cnt++;
+      const x=i%w;
+      if(x>0&&comp[i-1]<0&&labels[i-1]===lab){comp[i-1]=id;stack.push(i-1);}
+      if(x<w-1&&comp[i+1]<0&&labels[i+1]===lab){comp[i+1]=id;stack.push(i+1);}
+      if(i>=w&&comp[i-w]<0&&labels[i-w]===lab){comp[i-w]=id;stack.push(i-w);}
+      if(i<w*(h-1)&&comp[i+w]<0&&labels[i+w]===lab){comp[i+w]=id;stack.push(i+w);}
+    }
+    sizes.push(cnt);labOf.push(lab);
+  }
+  return {comp,sizes,labOf};
+}
+function absorbIslands(labels,w,h,minArea,kMax){
+  let lab=labels,absorbedTotal=0;
+  for(let round=0;round<10;round++){
+    const {comp,sizes,labOf}=componentsOf(lab,w,h);
+    const small=[];
+    for(let i=0;i<sizes.length;i++)if(sizes[i]<minArea)small.push(i);
+    if(!small.length)break;
+    small.sort((a,b)=>sizes[a]-sizes[b]);
+    const next=new Int16Array(lab);
+    const border=new Int32Array(kMax);
+    let absorbed=0;
+    for(const id of small){
+      border.fill(0);let found=false;
+      for(let i=0;i<w*h;i++){
+        if(comp[i]!==id)continue;
+        const x=i%w;
+        if(x>0&&comp[i-1]!==id){border[labOf[comp[i-1]]]++;found=true;}
+        if(x<w-1&&comp[i+1]!==id){border[labOf[comp[i+1]]]++;found=true;}
+        if(i>=w&&comp[i-w]!==id){border[labOf[comp[i-w]]]++;found=true;}
+        if(i<w*(h-1)&&comp[i+w]!==id){border[labOf[comp[i+w]]]++;found=true;}
+      }
+      if(!found)continue;
+      let best=0;for(let c=0;c<kMax;c++)if(border[c]>border[best])best=c;
+      for(let i=0;i<w*h;i++)if(comp[i]===id)next[i]=best;
+      absorbed++;
+    }
+    lab=next;absorbedTotal+=absorbed;
+    if(!absorbed)break;
+  }
+  return {labels:lab,absorbed:absorbedTotal};
+}
+
+/* ---------- STAGE: trace — directed boundary edges stitched into loops
+   (kept from v2, generalized: runs per region on the cleaned map, outer
+   loop only — holes cost nothing because painting is back-to-front). */
+function traceRegion(comp,id,w,h){
+  const edges=[],outMap=new Map();
+  const key=(x,y)=>y*(w+1)+x;
+  const addEdge=(x0,y0,x1,y1)=>{
+    const i=edges.length;edges.push({x0,y0,x1,y1,used:false});
+    const kk=key(x0,y0);if(!outMap.has(kk))outMap.set(kk,[]);outMap.get(kk).push(i);
+  };
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    if(comp[y*w+x]!==id)continue;
+    if(y===0||comp[(y-1)*w+x]!==id)addEdge(x+1,y,x,y);
+    if(y===h-1||comp[(y+1)*w+x]!==id)addEdge(x,y+1,x+1,y+1);
+    if(x===0||comp[y*w+x-1]!==id)addEdge(x,y,x,y+1);
+    if(x===w-1||comp[y*w+x+1]!==id)addEdge(x+1,y+1,x+1,y);
+  }
+  const loops=[];
+  for(const e0 of edges){
+    if(e0.used)continue;
+    const pts=[];let e=e0;
+    while(e&&!e.used){
+      e.used=true;pts.push([e.x0,e.y0]);
+      const dx=e.x1-e.x0,dy=e.y1-e.y0;
+      const prefs=[[dy,-dx],[dx,dy],[-dy,dx]];
+      const outs=outMap.get(key(e.x1,e.y1))||[];
+      let next=null;
+      for(const p of prefs){
+        for(const idx of outs){
+          const ed=edges[idx];
+          if(!ed.used&&ed.x1-ed.x0===p[0]&&ed.y1-ed.y0===p[1]){next=ed;break;}
+        }
+        if(next)break;
+      }
+      e=next;
+    }
+    if(pts.length>=4)loops.push(pts);
+  }
+  if(!loops.length)return null;
+  let best=loops[0],bestA=Math.abs(shoelace(loops[0]));
+  for(const l of loops){const a=Math.abs(shoelace(l));if(a>bestA){best=l;bestA=a;}}
+  return best;
+}
+function shoelace(pts){
+  let a=0;
+  for(let i=0;i<pts.length;i++){
+    const [x0,y0]=pts[i],[x1,y1]=pts[(i+1)%pts.length];
+    a+=x0*y1-x1*y0;
+  }
+  return a/2;
+}
+
+/* ---------- STAGE: simplify — the honest kind ----------
+   Collinear merge, then Douglas-Peucker on the closed loop (split at the
+   two farthest-apart vertices), then 90° snap: edges within ~12° of an
+   axis are relaxed to exactly horizontal / vertical over two passes.
+   Staircases collapse into single straight or diagonal edges; nothing
+   gets rounded into a blob. */
+function collinear(pts){
+  const out=[];const n=pts.length;
+  for(let i=0;i<n;i++){
+    const a=pts[(i-1+n)%n],b=pts[i],c=pts[(i+1)%n];
+    const cross=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+    if(Math.abs(cross)>1e-9)out.push(b);
+  }
+  return out.length>=3?out:pts;
+}
+function rdpOpen(pts,eps){
+  if(pts.length<3)return pts.slice();
+  const [ax,ay]=pts[0],[bx,by]=pts[pts.length-1];
+  const dx=bx-ax,dy=by-ay,len=Math.hypot(dx,dy)||1e-9;
+  let mi=-1,md=-1;
+  for(let i=1;i<pts.length-1;i++){
+    const d=Math.abs((pts[i][0]-ax)*dy-(pts[i][1]-ay)*dx)/len;
+    if(d>md){md=d;mi=i;}
+  }
+  if(md<=eps)return [pts[0],pts[pts.length-1]];
+  const L=rdpOpen(pts.slice(0,mi+1),eps),R=rdpOpen(pts.slice(mi),eps);
+  return L.slice(0,-1).concat(R);
+}
+function rdpClosed(pts,eps){
+  if(pts.length<5||eps<=0)return pts.slice();
+  let i0=0,i1=0,best=-1;
+  for(let i=1;i<pts.length;i++){
+    const d=(pts[i][0]-pts[0][0])**2+(pts[i][1]-pts[0][1])**2;
+    if(d>best){best=d;i1=i;}
+  }
+  best=-1;
+  for(let i=0;i<pts.length;i++){
+    const d=(pts[i][0]-pts[i1][0])**2+(pts[i][1]-pts[i1][1])**2;
+    if(d>best){best=d;i0=i;}
+  }
+  if(i0>i1){const t=i0;i0=i1;i1=t;}
+  const A=pts.slice(i0,i1+1),B=pts.slice(i1).concat(pts.slice(0,i0+1));
+  const sA=rdpOpen(A,eps),sB=rdpOpen(B,eps);
+  return sA.slice(0,-1).concat(sB.slice(0,-1));
+}
+function snap90(pts,tolDeg){
+  const tol=Math.tan(tolDeg*Math.PI/180);
+  const p=pts.map(q=>q.slice());
+  for(let pass=0;pass<2;pass++){
+    const n=p.length;
+    for(let i=0;i<n;i++){
+      const a=p[i],b=p[(i+1)%n];
+      const dx=b[0]-a[0],dy=b[1]-a[1];
+      const adx=Math.abs(dx),ady=Math.abs(dy);
+      if(adx<1e-9&&ady<1e-9)continue;
+      if(ady<=adx*tol){const m=(a[1]+b[1])/2;a[1]=m;b[1]=m;}
+      else if(adx<=ady*tol){const m=(a[0]+b[0])/2;a[0]=m;b[0]=m;}
+    }
+  }
+  return collinear(p);
+}
+function simplifyLoop(pts,eps,snap){
+  let p=collinear(pts);
+  if(eps>0)p=rdpClosed(p,eps);
+  p=collinear(p);
+  if(snap&&p.length>=3)p=snap90(p,12);
+  return p.length>=3?p:pts;
+}
+
+/* ---------- region fill: per-channel MEDIAN of source pixels ----------
+   v2 filled with the cluster centroid — an average of every shadow and
+   highlight in the cluster. Medians keep the board green green. */
+function medianFill(r,comp,id){
+  const d=r.data,hr=new Int32Array(256),hg=new Int32Array(256),hb=new Int32Array(256);
+  let n=0;
+  for(let i=0;i<comp.length;i++){
+    if(comp[i]!==id)continue;
+    const o=i*4;hr[d[o]]++;hg[d[o+1]]++;hb[d[o+2]]++;n++;
+  }
+  if(!n)return [128,128,128];
+  const med=hh=>{let acc=0;for(let v=0;v<256;v++){acc+=hh[v];if(acc*2>=n)return v;}return 128;};
+  return [med(hr),med(hg),med(hb)];
+}
+
+/* circle read: circularity high + bbox fill in the ellipse band → ellipse */
+function maybeEllipse(comp,id,w,h,area,fill){
+  let x0=w,y0=h,x1=0,y1=0,perim=0;
+  for(let i=0;i<comp.length;i++){
+    if(comp[i]!==id)continue;
+    const x=i%w,y=(i/w)|0;
+    if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+    if(x===0||comp[i-1]!==id||x===w-1||comp[i+1]!==id||y===0||comp[i-w]!==id||y===h-1||comp[i+w]!==id)perim++;
+  }
+  const bw=x1-x0+1,bh=y1-y0+1,fillRatio=area/(bw*bh);
+  const circ=perim?4*Math.PI*area/(perim*perim):0;
+  const aspect=Math.max(bw,bh)/Math.max(1,Math.min(bw,bh));
+  if(circ>0.82&&fillRatio>0.68&&fillRatio<0.85&&aspect<1.6)
+    return {type:"ellipse",cx:x0+bw/2,cy:y0+bh/2,rx:bw/2*0.98,ry:bh/2*0.98,fill,area};
+  return null;
+}
+
+/* ---------- STAGE: vectorize the whole map, largest first ---------- */
+function buildShapes(A,labels,w,h,eps,snap){
+  const {comp,sizes}=componentsOf(labels,w,h);
+  const order=sizes.map((s,i)=>i).sort((a,b)=>sizes[b]-sizes[a]);
+  const shapes=[];let verts=0;
+  for(const id of order){
+    const fill=medianFill(A,comp,id);
+    if(shapes.length===0){          /* biggest region = full-bleed base coat */
+      shapes.push({type:"rect",x:0,y:0,w,h,fill,area:sizes[id]});
+      continue;
+    }
+    const ell=maybeEllipse(comp,id,w,h,sizes[id],fill);
+    if(ell){shapes.push(ell);verts+=8;continue;}
+    const loop=traceRegion(comp,id,w,h);
+    if(!loop)continue;
+    const pts=simplifyLoop(loop,eps,snap);
+    shapes.push({type:"poly",pts,fill,area:sizes[id]});
+    verts+=pts.length;
+  }
+  return {shapes,regions:order.length,verts};
+}
+
+/* ---------- SANITY CHECK — v2's best idea, kept ----------
+   Rasterize the shape list, lay it over the source snapshot, score:
+   50% per-pixel color, 30% block structure, 20% salient-feature hits. */
+function fillPolyEO(r,pts,fill){
+  const {w,h}=r,d=r.data,n=pts.length;
+  let y0=h,y1=0;
+  for(const p of pts){if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1];}
+  const yStart=Math.max(0,Math.floor(y0)),yEnd=Math.min(h-1,Math.ceil(y1));
+  const xs=[];
+  for(let y=yStart;y<=yEnd;y++){
+    const yc=y+0.5;xs.length=0;
+    for(let i=0;i<n;i++){
+      const [px,py]=pts[i],[qx,qy]=pts[(i+1)%n];
+      if((py<=yc&&qy>yc)||(qy<=yc&&py>yc))
+        xs.push(px+(yc-py)*(qx-px)/(qy-py));
+    }
+    xs.sort((a,b)=>a-b);
+    for(let i=0;i+1<xs.length;i+=2){
+      const xA=Math.max(0,Math.ceil(xs[i]-0.5)),xB=Math.min(w-1,Math.ceil(xs[i+1]-0.5)-1);
+      for(let x=xA;x<=xB;x++){const o=(y*w+x)*4;d[o]=fill[0];d[o+1]=fill[1];d[o+2]=fill[2];d[o+3]=255;}
+    }
+  }
+}
+function fillEllipse(r,cx,cy,rx,ry,fill){
+  const {w,h}=r,d=r.data;
+  const yA=Math.max(0,Math.floor(cy-ry)),yB=Math.min(h-1,Math.ceil(cy+ry));
+  for(let y=yA;y<=yB;y++){
+    const dy=(y+0.5-cy)/ry;if(Math.abs(dy)>1)continue;
+    const half=rx*Math.sqrt(1-dy*dy);
+    const xA=Math.max(0,Math.ceil(cx-half-0.5)),xB=Math.min(w-1,Math.ceil(cx+half-0.5)-1);
+    for(let x=xA;x<=xB;x++){const o=(y*w+x)*4;d[o]=fill[0];d[o+1]=fill[1];d[o+2]=fill[2];d[o+3]=255;}
+  }
+}
+function rasterizeShapes(shapes,W,H,sw,sh){
+  const r=makeRaster(sw,sh,[128,128,128]),sx=sw/W,sy=sh/H;
+  for(const s of shapes){
+    if(s.type==="poly")fillPolyEO(r,s.pts.map(([x,y])=>[x*sx,y*sy]),s.fill);
+    else if(s.type==="rect")fillPolyEO(r,[[s.x*sx,s.y*sy],[(s.x+s.w)*sx,s.y*sy],[(s.x+s.w)*sx,(s.y+s.h)*sy],[s.x*sx,(s.y+s.h)*sy]],s.fill);
+    else if(s.type==="ellipse")fillEllipse(r,s.cx*sx,s.cy*sy,s.rx*sx,s.ry*sy,s.fill);
+  }
+  return r;
+}
+function blockMeans(r,nAcross){
+  const c=Math.max(2,Math.ceil(Math.max(r.w,r.h)/nAcross));
+  const nx=Math.ceil(r.w/c),ny=Math.ceil(r.h/c);
+  const m=new Float64Array(nx*ny*3),cnt=new Float64Array(nx*ny),d=r.data;
+  for(let y=0;y<r.h;y++){const by=(y/c)|0;
+    for(let x=0;x<r.w;x++){
+      const b=by*nx+((x/c)|0),o=(y*r.w+x)*4;
+      m[b*3]+=d[o];m[b*3+1]+=d[o+1];m[b*3+2]+=d[o+2];cnt[b]++;
+    }}
+  for(let b=0;b<nx*ny;b++)if(cnt[b]){m[b*3]/=cnt[b];m[b*3+1]/=cnt[b];m[b*3+2]/=cnt[b];}
+  return {nx,ny,m};
+}
+function sanityCheck(origSmall,shapes,W,H){
+  const sw=origSmall.w,sh=origSmall.h;
+  const render=rasterizeShapes(shapes,W,H,sw,sh);
+  const a=origSmall.data,b=render.data;
+  let cSum=0;
+  for(let i=0;i<sw*sh;i++){
+    const o=i*4,dr=a[o]-b[o],dg=a[o+1]-b[o+1],db=a[o+2]-b[o+2];
+    cSum+=1-Math.min(1,Math.sqrt(dr*dr+dg*dg+db*db)/300);
+  }
+  const colorScore=cSum/(sw*sh);
+  const BA=blockMeans(origSmall,12),BB=blockMeans(render,12),nb=BA.nx*BA.ny;
+  let oAll=[0,0,0],rAll=[0,0,0];
+  for(let i=0;i<nb;i++)for(let c=0;c<3;c++){oAll[c]+=BA.m[i*3+c]/nb;rAll[c]+=BB.m[i*3+c]/nb;}
+  let sSum=0,salient=0,matched=0;
+  for(let i=0;i<nb;i++){
+    const bo=[BA.m[i*3],BA.m[i*3+1],BA.m[i*3+2]],br=[BB.m[i*3],BB.m[i*3+1],BB.m[i*3+2]];
+    sSum+=1-Math.min(1,colDist(bo,br)/300);
+    if(colDist(bo,oAll)>45){
+      salient++;
+      if(colDist(br,rAll)>28&&colDist(bo,br)<95)matched++;
+    }
+  }
+  const structScore=sSum/nb;
+  const featScore=salient?matched/salient:1;
+  const score=0.5*colorScore+0.3*structScore+0.2*featScore;
+  return {score,colorScore,structScore,featScore,render};
+}
+function diffMap(a,b){
+  const n=a.w*a.h,out=new Uint8Array(n);
+  for(let i=0;i<n;i++){
+    const o=i*4,dr=a.data[o]-b.data[o],dg=a.data[o+1]-b.data[o+1],db=a.data[o+2]-b.data[o+2];
+    out[i]=Math.min(255,Math.sqrt(dr*dr+dg*dg+db*db)|0);
+  }
+  return out;
+}
+
+/* ---------- SVG emit — flat regions back-to-front; optional inked edges ---------- */
+function shapesToSvg(shapes,W,H,outW,outH,scorePct,outlines){
+  const parts=[];
+  parts.push("<"+"?xml version=\"1.0\" encoding=\"UTF-8\"?"+">");
+  parts.push("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""+outW+"\" height=\""+outH+"\" viewBox=\"0 0 "+W+" "+H+"\">");
+  parts.push("<"+"!-- linefinder v3.0 · "+(shapes.length)+" regions · sanity "+scorePct+"% --"+">");
+  const sw=r1(Math.max(0.6,Math.min(W,H)*0.008));
+  parts.push(outlines?"<g stroke-linejoin=\"miter\" stroke-width=\""+sw+"\">":"<g>");
+  for(const s of shapes){
+    const f=hex(s.fill),st=outlines?" stroke=\""+hex(darken(s.fill,0.35))+"\"":"";
+    if(s.type==="rect")
+      parts.push("<rect x=\""+r1(s.x)+"\" y=\""+r1(s.y)+"\" width=\""+r1(s.w)+"\" height=\""+r1(s.h)+"\" fill=\""+f+"\""+st+"/>");
+    else if(s.type==="ellipse")
+      parts.push("<ellipse cx=\""+r1(s.cx)+"\" cy=\""+r1(s.cy)+"\" rx=\""+r1(s.rx)+"\" ry=\""+r1(s.ry)+"\" fill=\""+f+"\""+st+"/>");
+    else
+      parts.push("<path d=\"M"+s.pts.map(p=>r1(p[0])+" "+r1(p[1])).join("L")+"Z\" fill=\""+f+"\""+st+"/>");
+  }
+  parts.push("</g></svg>");
+  return parts.join("\n");
+}
+
+/* ---------- one full segmentation at a given k ---------- */
+function segmentAt(A,k,opts){
+  const {w,h}=A;
+  const q=quantize(A,k);
+  let lab=modeFilter(q.labels,w,h,2,q.k);
+  const minArea=Math.max(12,Math.round(w*h*opts.speckle));
+  const ab=absorbIslands(lab,w,h,minArea,q.k);
+  const built=buildShapes(A,ab.labels,w,h,opts.eps,opts.snap);
+  return {k:q.k,labels:ab.labels,absorbed:ab.absorbed,minArea,...built};
+}
+
+/* =====================================================================
+   PIPELINE
+   ===================================================================== */
+async function process(imageRaster,opts){
+  opts=opts||{};
+  const emit=(type,data)=>{if(opts.onEvent)opts.onEvent(type,data);};
+  const tick=opts.tick||(()=>Promise.resolve());
+  let checks=0;
+
+  if(Math.max(imageRaster.w,imageRaster.h)<32)
+    throw {message:"IMAGE TOO SMALL — need at least 32 px on the long side"};
+
+  const detail=opts.detail||144;          /* working long side, px  */
+  const speckle=(opts.speckle!=null?opts.speckle:0.0025); /* min region, frac of frame */
+  const eps=(opts.eps!=null?opts.eps:1.3);/* Douglas-Peucker px     */
+  const snap=opts.snap!==false;           /* 90° snap               */
+  const outlines=!!opts.outlines;
+  const kMode=opts.k||"auto";
+
+  /* -- 1 LOAD -- */
+  emit("stage",{id:"load",name:"LOAD",info:"box-filter downsample"});
+  const A=boxDownscale(imageRaster,detail);
+  const W=A.w,H=A.h;
+  const origSmall=boxDownscale(imageRaster,96);
+  const chk=shapes=>{checks++;emit("check",{n:checks});return sanityCheck(origSmall,shapes,W,H);};
+  emit("done",{id:"load",info:imageRaster.w+"×"+imageRaster.h+" px → "+W+"×"+H+" working grid"});
+  await tick();
+
+  /* -- 2 PALETTE + REGIONS: full segmentation per k, sanity-picked -- */
+  emit("stage",{id:"seg",name:"SEGMENT",info:"OKLab k-means → mode filter → island absorb"});
+  await tick();
+  const kList=kMode==="auto"?[4,6,8]:[kMode];
+  const runs=[];
+  for(const k of kList){
+    const seg=segmentAt(A,k,{speckle,eps,snap});
+    seg.check=chk(seg.shapes);
+    runs.push(seg);
+    emit("cands",{id:"seg",cands:runs.map(r=>({label:"k="+r.k+" · "+r.regions+" regions",score:r.check.score}))});
+    await tick();
+  }
+  /* knee rule: smallest palette within 1.2 points of the best score —
+     the sanity check as referee, not as greedy gatekeeper */
+  let bestScore=-1;
+  for(const r of runs)if(r.check.score>bestScore)bestScore=r.check.score;
+  let pick=runs[runs.length-1];
+  for(const r of runs)if(r.check.score>=bestScore-0.012){pick=r;break;}
+  emit("cands",{id:"seg",cands:runs.map(r=>({label:"k="+r.k+" · "+r.regions+" regions",score:r.check.score,win:r===pick,rej:r!==pick&&kList.length>1}))});
+  emit("done",{id:"seg",info:"k="+pick.k+" · "+pick.regions+" regions ("+pick.absorbed+" islands absorbed, min "+pick.minArea+" px)"});
+  await tick();
+
+  /* -- 3 GEOMETRY report -- */
+  emit("stage",{id:"geom",name:"VECTORIZE",info:"trace every region, largest first"});
+  emit("done",{id:"geom",info:pick.shapes.length+" shapes · "+pick.verts+" vertices · DP ε "+eps+" px · snap "+(snap?"90° ON":"OFF")});
+  await tick();
+
+  /* -- 4 EMIT -- */
+  const final=pick.check;
+  const scorePct=(final.score*100).toFixed(1);
+  const svg=shapesToSvg(pick.shapes,W,H,imageRaster.w,imageRaster.h,scorePct,outlines);
+  emit("stage",{id:"final",name:"RESULT",info:""});
+  emit("done",{id:"final",info:"sanity "+scorePct+"% after "+checks+" checks · "+pick.shapes.length+" flat regions"});
+  return {
+    svg,shapes:pick.shapes,W,H,outW:imageRaster.w,outH:imageRaster.h,
+    k:pick.k,regions:pick.regions,verts:pick.verts,labels:pick.labels,
+    score:final.score,colorScore:final.colorScore,structScore:final.structScore,featScore:final.featScore,
+    checks,origSmall,render:final.render,diff:diffMap(origSmall,final.render)
+  };
+}
+
+return {process,boxDownscale,sanityCheck,rasterizeShapes,shapesToSvg,segmentAt,
+        makeRaster,hex,diffMap,medianFill,componentsOf};
+})();
+if(typeof globalThis!=="undefined")globalThis.LF3=LF3;
+if(typeof module!=="undefined"&&module.exports)module.exports=LF3;
+</script>
+<script>
+/* SQUINT v4 — variance-driven adaptive rectangle splitting.
+   Fixed 32-cell budget, 32-color quantized palette.
+   SVG output uses <path> elements grouped by fill color
+   with shape-rendering="crispEdges" to eliminate anti-alias seams.
+   Zero dependencies. Browser + Node. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.SQUINT = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var BUDGET = 32;
+  var MIN_CELL = 2;
+
+  function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+  function abstract(img, budget) {
+    var w = img.w, h = img.h, n = w * h;
+
+    // ---- unpack to flat RGB float array, alpha-composite over white ----
+    var chan = img.data.length >= n * 4 ? 4 : 3;
+    var R = new Float32Array(n), G = new Float32Array(n), B = new Float32Array(n);
+    for (var p = 0; p < n; p++) {
+      var r = img.data[p * chan], g = img.data[p * chan + 1], b = img.data[p * chan + 2];
+      if (chan === 4) {
+        var a = img.data[p * chan + 3] / 255;
+        r = r * a + 255 * (1 - a);
+        g = g * a + 255 * (1 - a);
+        b = b * a + 255 * (1 - a);
+      }
+      R[p] = r; G[p] = g; B[p] = b;
+    }
+
+    // ---- cell statistics ----
+    function cellStats(x0, y0, cw, ch) {
+      var sr = 0, sg = 0, sb = 0;
+      var sr2 = 0, sg2 = 0, sb2 = 0;
+      var cnt = 0;
+      for (var y = y0; y < y0 + ch; y++) {
+        for (var x = x0; x < x0 + cw; x++) {
+          var i = y * w + x;
+          sr += R[i]; sg += G[i]; sb += B[i];
+          sr2 += R[i] * R[i]; sg2 += G[i] * G[i]; sb2 += B[i] * B[i];
+          cnt++;
+        }
+      }
+      if (cnt === 0) return { mr: 128, mg: 128, mb: 128, variance: 0, area: 0 };
+      var mr = sr / cnt, mg = sg / cnt, mb = sb / cnt;
+      var vr = sr2 / cnt - mr * mr;
+      var vg = sg2 / cnt - mg * mg;
+      var vb = sb2 / cnt - mb * mb;
+      return { mr: mr, mg: mg, mb: mb, variance: vr + vg + vb, area: cnt };
+    }
+
+    // ---- find best split axis + position for a cell ----
+    function findBestSplit(x0, y0, cw, ch) {
+      var bestScore = -1, bestAxis = 0, bestPos = 0;
+
+      if (ch >= MIN_CELL * 2) {
+        var maxCandY = Math.min(ch - MIN_CELL, 24);
+        var stepY = Math.max(1, Math.floor((ch - MIN_CELL) / maxCandY));
+        for (var sy = MIN_CELL; sy <= ch - MIN_CELL; sy += stepY) {
+          var score = splitScore(x0, y0, cw, ch, 1, sy);
+          if (score > bestScore) { bestScore = score; bestAxis = 1; bestPos = sy; }
+        }
+      }
+
+      if (cw >= MIN_CELL * 2) {
+        var maxCandX = Math.min(cw - MIN_CELL, 24);
+        var stepX = Math.max(1, Math.floor((cw - MIN_CELL) / maxCandX));
+        for (var sx = MIN_CELL; sx <= cw - MIN_CELL; sx += stepX) {
+          var score2 = splitScore(x0, y0, cw, ch, 0, sx);
+          if (score2 > bestScore) { bestScore = score2; bestAxis = 0; bestPos = sx; }
+        }
+      }
+
+      return { axis: bestAxis, pos: bestPos, score: bestScore };
+    }
+
+    // between-class variance for a single candidate split
+    function splitScore(x0, y0, cw, ch, axis, pos) {
+      var sr1 = 0, sg1 = 0, sb1 = 0, n1 = 0;
+      var sr2 = 0, sg2 = 0, sb2 = 0, n2 = 0;
+
+      if (axis === 0) {
+        for (var y = y0; y < y0 + ch; y++) {
+          for (var x = x0; x < x0 + pos; x++) {
+            var i = y * w + x;
+            sr1 += R[i]; sg1 += G[i]; sb1 += B[i]; n1++;
+          }
+          for (x = x0 + pos; x < x0 + cw; x++) {
+            i = y * w + x;
+            sr2 += R[i]; sg2 += G[i]; sb2 += B[i]; n2++;
+          }
+        }
+      } else {
+        for (y = y0; y < y0 + pos; y++) {
+          for (x = x0; x < x0 + cw; x++) {
+            i = y * w + x;
+            sr1 += R[i]; sg1 += G[i]; sb1 += B[i]; n1++;
+          }
+        }
+        for (y = y0 + pos; y < y0 + ch; y++) {
+          for (x = x0; x < x0 + cw; x++) {
+            i = y * w + x;
+            sr2 += R[i]; sg2 += G[i]; sb2 += B[i]; n2++;
+          }
+        }
+      }
+
+      if (n1 === 0 || n2 === 0) return 0;
+      var mr1 = sr1 / n1, mg1 = sg1 / n1, mb1 = sb1 / n1;
+      var mr2 = sr2 / n2, mg2 = sg2 / n2, mb2 = sb2 / n2;
+      var dr = mr1 - mr2, dg = mg1 - mg2, db = mb1 - mb2;
+      return (n1 * n2 / (n1 + n2)) * (dr * dr + dg * dg + db * db);
+    }
+
+    // ---- priority-queue splitting ----
+    function makeCell(x0, y0, cw, ch) {
+      var s = cellStats(x0, y0, cw, ch);
+      return {
+        x: x0, y: y0, w: cw, h: ch,
+        mr: s.mr, mg: s.mg, mb: s.mb,
+        variance: s.variance, area: s.area,
+        priority: s.variance * s.area
+      };
+    }
+
+    var cells = [];
+    var root = makeCell(0, 0, w, h);
+    cells.push(root);
+
+    while (cells.length < (budget || BUDGET)) {
+      var bestIdx = 0, bestPri = cells[0].priority;
+      for (var ci = 1; ci < cells.length; ci++) {
+        if (cells[ci].priority > bestPri) { bestPri = cells[ci].priority; bestIdx = ci; }
+      }
+
+      var cell = cells[bestIdx];
+
+      if (cell.w < MIN_CELL * 2 && cell.h < MIN_CELL * 2) {
+        cell.priority = -1;
+        var anyLeft = false;
+        for (ci = 0; ci < cells.length; ci++) {
+          if (cells[ci].priority > 0) { anyLeft = true; break; }
+        }
+        if (!anyLeft) break;
+        continue;
+      }
+
+      if (bestPri <= 0) break;
+
+      var split = findBestSplit(cell.x, cell.y, cell.w, cell.h);
+      if (split.score <= 0) { cell.priority = -1; continue; }
+
+      var childA, childB;
+      if (split.axis === 0) {
+        childA = makeCell(cell.x, cell.y, split.pos, cell.h);
+        childB = makeCell(cell.x + split.pos, cell.y, cell.w - split.pos, cell.h);
+      } else {
+        childA = makeCell(cell.x, cell.y, cell.w, split.pos);
+        childB = makeCell(cell.x, cell.y + split.pos, cell.w, cell.h - split.pos);
+      }
+
+      cells[bestIdx] = childA;
+      cells.push(childB);
+    }
+
+    // ---- color helpers ----
+    function hex2(v) {
+      var s = clamp(Math.round(v), 0, 255).toString(16);
+      return s.length < 2 ? '0' + s : s;
+    }
+    function colHex(r, g, b) {
+      var hr = Math.round(r), hg = Math.round(g), hb = Math.round(b);
+      // try short #RGB form
+      var qr = Math.round(hr / 17), qg = Math.round(hg / 17), qb = Math.round(hb / 17);
+      if (Math.abs(qr * 17 - hr) <= 8 &&
+          Math.abs(qg * 17 - hg) <= 8 &&
+          Math.abs(qb * 17 - hb) <= 8) {
+        return '#' + qr.toString(16) + qg.toString(16) + qb.toString(16);
+      }
+      return '#' + hex2(hr) + hex2(hg) + hex2(hb);
+    }
+
+    // ---- emit compact SVG: paths grouped by fill color ----
+    // sort cells top-left to bottom-right for deterministic output
+    cells.sort(function (a, b) { return (a.y - b.y) || (a.x - b.x); });
+
+    // group cells by fill color
+    var groups = {};
+    var groupOrder = [];
+    for (var fi = 0; fi < cells.length; fi++) {
+      var col = colHex(cells[fi].mr, cells[fi].mg, cells[fi].mb);
+      cells[fi]._fill = col;
+      if (!groups[col]) { groups[col] = []; groupOrder.push(col); }
+      groups[col].push(cells[fi]);
+    }
+
+    // build SVG — each color group becomes one <path>
+    var parts = [];
+    parts.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + w + ' ' + h + '" shape-rendering="crispEdges">');
+    for (var gi = 0; gi < groupOrder.length; gi++) {
+      var gCol = groupOrder[gi];
+      var gCells = groups[gCol];
+      var d = '';
+      for (var ri = 0; ri < gCells.length; ri++) {
+        var c = gCells[ri];
+        // M x,y h w v h h -w z  (rect as closed subpath)
+        d += 'M' + c.x + ',' + c.y + 'h' + c.w + 'v' + c.h + 'h-' + c.w + 'z';
+      }
+      parts.push('<path d="' + d + '" fill="' + gCol + '"/>');
+    }
+    parts.push('</svg>');
+    var svgText = parts.join('');
+
+    // collect unique palette
+    var palette = [];
+    for (gi = 0; gi < groupOrder.length; gi++) {
+      var gc = groupOrder[gi];
+      var sample = groups[gc][0];
+      palette.push([Math.round(sample.mr), Math.round(sample.mg), Math.round(sample.mb)]);
+    }
+
+    return {
+      svg: svgText,
+      cells: cells,       // full cell array for canvas rendering
+      palette: palette,
+      w: w,
+      h: h
+    };
+  }
+
+  function quantize32(data, w, h){
+    var n=w*h, NUM=32;
+    var all=new Array(n);
+    for(var i=0;i<n;i++) all[i]=[data[i*4],data[i*4+1],data[i*4+2]];
+
+    var buckets=[all];
+    while(buckets.length<NUM){
+      var bi=-1,bestR=-1,bestCh=0;
+      for(var k=0;k<buckets.length;k++){
+        if(buckets[k].length<=1) continue;
+        for(var ch=0;ch<3;ch++){
+          var lo=255,hi=0;
+          for(var j=0;j<buckets[k].length;j++){
+            var v=buckets[k][j][ch];
+            if(v<lo) lo=v; if(v>hi) hi=v;
+          }
+          if(hi-lo>bestR){bestR=hi-lo;bi=k;bestCh=ch;}
+        }
+      }
+      if(bi<0||bestR<=0) break;
+      var bk=buckets[bi];
+      bk.sort(function(a,b){return a[bestCh]-b[bestCh]});
+      var mid=bk.length>>1;
+      buckets[bi]=bk.slice(0,mid);
+      buckets.push(bk.slice(mid));
+    }
+
+    var pal=new Array(buckets.length);
+    for(k=0;k<buckets.length;k++){
+      var sr=0,sg=0,sb=0,bk2=buckets[k];
+      for(j=0;j<bk2.length;j++){sr+=bk2[j][0];sg+=bk2[j][1];sb+=bk2[j][2];}
+      pal[k]=[Math.round(sr/bk2.length),Math.round(sg/bk2.length),Math.round(sb/bk2.length)];
+    }
+
+    var out=new Uint8ClampedArray(n*4);
+    for(i=0;i<n;i++){
+      var r=data[i*4],g=data[i*4+1],b=data[i*4+2];
+      var best=Infinity,bp=0;
+      for(var p=0;p<pal.length;p++){
+        var dr=r-pal[p][0],dg=g-pal[p][1],db=b-pal[p][2];
+        var d2=dr*dr+dg*dg+db*db;
+        if(d2<best){best=d2;bp=p;}
+      }
+      out[i*4]=pal[bp][0]; out[i*4+1]=pal[bp][1];
+      out[i*4+2]=pal[bp][2]; out[i*4+3]=255;
+    }
+    return out;
+  }
+
+  return { abstract: abstract, quantize32: quantize32 };
+});
+
+</script>
+<script>
+/* MASCARA R2 — feature liner pass for SQUINT.
+   Pre-pass: sample the image at higher res, ID the features the KD grid
+   erases — (a) curved border-to-border dividers between two large flat
+   regions, (b) islanded high-contrast color blocks/stripes.
+   Feature geometry: the RAIDCON confinement wavefront, ported from
+   Face Painter v2. One engine replaces R1's greedy point-chainer
+   (dividers) and per-slice march (stripes): seed at the mask pixel
+   farthest from its centroid (an endpoint), expand ring by ring —
+   each frontier ring's centroid extends an already-ordered trail and
+   each ring's farthest-pair span is a thickness sample — then RDP.
+   Curved stripes now fit; nothing needs chaining or merging.
+   Lift: inpaint those features out of the KD input so the budget goes
+   elsewhere and no staircase ghost survives underneath.
+   Post-pass: redraw each feature on top of the finished SVG as a crisp
+   primitive — smooth cubic-Bezier <path> for dividers, stroked <path>
+   for stripes, <rect> for block islands.
+   Zero dependencies. Browser + Node. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.MASCARA = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var T = {
+    PEAKS: 12,          // max palette peaks
+    PEAK_SEP: 42,       // min RGB distance between peaks
+    SLIVER: 0.025,      // comps below this area fraction can be bridged across
+    GAP: 4,             // max px to scan across anti-alias slivers
+    ISL_MIN: 0.004,     // island area fraction bounds
+    ISL_MAX: 0.10,
+    ISL_SOLID: 0.55,    // area / bbox fill ratio
+    STRIPE_CONT: 0.90,  // stripe: traced run must span this much of the long axis
+    STRIPE_MINW: 2.5,   // stripe: min median thickness (analysis px)
+    STRIPE_IQR: 0.6,    // stripe: max ring-span IQR/median (kills ragged text rows)
+    STRIPE_DRIFT: 1.5,  // RDP eps for the stripe centerline — deviations under
+                        // the old drift threshold still collapse to straight runs
+    ISL_MINDIM: 4,      // reject bbox thinner than this (analysis px)
+    ISL_CONTRAST: 55,   // boundary-weighted color distance to surroundings
+    ISL_FLAT: 1600,     // max internal variance — features are flat, mush is not
+    ISL_EDGE: 2,        // stripes fitted this close to a border are photo-frame junk
+    ISL_OVERLAP: 0.6,   // lower-score islands overlapping kept ones this much are dropped
+    ISL_BG_NEAR: 60,    // reject islands this close in color to any large comp
+    LARGE: 0.10,        // "large comp" area fraction
+    MAX_ISLANDS: 6,
+    DIV_MINAREA: 0.045,
+    DIV_CONTACT: 0.45,  // × min(w,h)
+    DIV_CONTRAST: 45,
+    DIV_FLAT: 3400,     // max internal variance of each side
+    DIV_MAXDEV: 0.02,   // × diag — below this + axis-aligned = KD handles it, skip
+    AXIS_DEG: 3,
+    EDGE_SNAP: 0.07,    // × dim — endpoint must land this close to a border
+    DP_EPS: 0.006,      // × diag
+    CHAIN_JUMP: 6,      // divider blot diameter — bridges the AA gaps R1 hopped
+    MAX_DIV: 3
+  };
+
+  function dist(r1, g1, b1, r2, g2, b2) {
+    var dr = r1 - r2, dg = g1 - g2, db = b1 - b2;
+    return Math.sqrt(dr * dr + dg * dg + db * db);
+  }
+
+  /* ---------- analyze ---------- */
+  function analyze(img) {
+    var w = img.w, h = img.h, n = w * h;
+    var chan = img.data.length >= n * 4 ? 4 : 3;
+    var R = new Float32Array(n), G = new Float32Array(n), B = new Float32Array(n);
+    for (var p = 0; p < n; p++) {
+      var r = img.data[p * chan], g = img.data[p * chan + 1], b = img.data[p * chan + 2];
+      if (chan === 4) {
+        var a = img.data[p * chan + 3] / 255;
+        r = r * a + 255 * (1 - a); g = g * a + 255 * (1 - a); b = b * a + 255 * (1 - a);
+      }
+      R[p] = r; G[p] = g; B[p] = b;
+    }
+
+    // 3x3 box blur (labeling only — keeps comps coherent across JPEG speckle;
+    // the AA bands it widens are crossed by sliver-bridged contact scans)
+    var Rb = new Float32Array(n), Gb = new Float32Array(n), Bb = new Float32Array(n);
+    for (var by2 = 0; by2 < h; by2++) {
+      for (var bx2 = 0; bx2 < w; bx2++) {
+        var bsr = 0, bsg = 0, bsb = 0, bc = 0;
+        for (var bdy = -1; bdy <= 1; bdy++) {
+          var byy = by2 + bdy; if (byy < 0 || byy >= h) continue;
+          for (var bdx = -1; bdx <= 1; bdx++) {
+            var bxx = bx2 + bdx; if (bxx < 0 || bxx >= w) continue;
+            var bii = byy * w + bxx;
+            bsr += R[bii]; bsg += G[bii]; bsb += B[bii]; bc++;
+          }
+        }
+        var bo = by2 * w + bx2;
+        Rb[bo] = bsr / bc; Gb[bo] = bsg / bc; Bb[bo] = bsb / bc;
+      }
+    }
+
+    // ---- palette peaks: 4-bit/chan histogram, greedy peaks with min separation ----
+    var hist = new Float64Array(4096), hr = new Float64Array(4096),
+        hg = new Float64Array(4096), hb = new Float64Array(4096);
+    for (p = 0; p < n; p++) {
+      var bin = ((Rb[p] >> 4) << 8) | ((Gb[p] >> 4) << 4) | (Bb[p] >> 4);
+      hist[bin]++; hr[bin] += Rb[p]; hg[bin] += Gb[p]; hb[bin] += Bb[p];
+    }
+    var order = [];
+    for (var bi = 0; bi < 4096; bi++) if (hist[bi] > 0) order.push(bi);
+    order.sort(function (a, b) { return hist[b] - hist[a]; });
+    var peaks = [];
+    for (var oi = 0; oi < order.length && peaks.length < T.PEAKS; oi++) {
+      var bb = order[oi];
+      var pr = hr[bb] / hist[bb], pg = hg[bb] / hist[bb], pb = hb[bb] / hist[bb];
+      var ok = true;
+      for (var pk = 0; pk < peaks.length; pk++) {
+        if (dist(pr, pg, pb, peaks[pk][0], peaks[pk][1], peaks[pk][2]) < T.PEAK_SEP) { ok = false; break; }
+      }
+      if (ok) peaks.push([pr, pg, pb]);
+    }
+
+    var pidx = new Int16Array(n);
+    for (p = 0; p < n; p++) {
+      var best = Infinity, bp = 0;
+      for (pk = 0; pk < peaks.length; pk++) {
+        var d = dist(Rb[p], Gb[p], Bb[p], peaks[pk][0], peaks[pk][1], peaks[pk][2]);
+        if (d < best) { best = d; bp = pk; }
+      }
+      pidx[p] = bp;
+    }
+
+    // ---- connected components (4-conn) ----
+    var label = new Int32Array(n); label.fill(-1);
+    var comps = [];
+    var stack = new Int32Array(n);
+    for (p = 0; p < n; p++) {
+      if (label[p] !== -1) continue;
+      var id = comps.length, top = 0;
+      stack[top++] = p; label[p] = id;
+      var comp = { id: id, area: 0, x0: w, x1: 0, y0: h, y1: 0,
+                   sr: 0, sg: 0, sb: 0, s2: 0 };
+      while (top > 0) {
+        var q = stack[--top];
+        var qx = q % w, qy = (q / w) | 0;
+        comp.area++;
+        if (qx < comp.x0) comp.x0 = qx; if (qx > comp.x1) comp.x1 = qx;
+        if (qy < comp.y0) comp.y0 = qy; if (qy > comp.y1) comp.y1 = qy;
+        comp.sr += R[q]; comp.sg += G[q]; comp.sb += B[q];
+        comp.s2 += R[q] * R[q] + G[q] * G[q] + B[q] * B[q];
+        var pi = pidx[q];
+        if (qx > 0 && label[q - 1] === -1 && pidx[q - 1] === pi) { label[q - 1] = id; stack[top++] = q - 1; }
+        if (qx < w - 1 && label[q + 1] === -1 && pidx[q + 1] === pi) { label[q + 1] = id; stack[top++] = q + 1; }
+        if (qy > 0 && label[q - w] === -1 && pidx[q - w] === pi) { label[q - w] = id; stack[top++] = q - w; }
+        if (qy < h - 1 && label[q + w] === -1 && pidx[q + w] === pi) { label[q + w] = id; stack[top++] = q + w; }
+      }
+      comps.push(comp);
+    }
+    var NC = comps.length;
+    var sliver = new Uint8Array(NC);
+    for (var ci = 0; ci < NC; ci++) {
+      var cc = comps[ci];
+      cc.mr = cc.sr / cc.area; cc.mg = cc.sg / cc.area; cc.mb = cc.sb / cc.area;
+      var m2 = cc.mr * cc.mr + cc.mg * cc.mg + cc.mb * cc.mb;
+      cc.variance = Math.max(0, cc.s2 / cc.area - m2);
+      if (cc.area / n < T.SLIVER) sliver[ci] = 1;
+    }
+
+    // ---- pairwise contact lengths (direct + bridged across AA slivers) ----
+    var contacts = {};
+    function addContact(a, b) {
+      if (a === b) return;
+      var k = a < b ? a + ',' + b : b + ',' + a;
+      contacts[k] = (contacts[k] || 0) + 1;
+    }
+    // scan from p along +step: direct neighbor always contacts;
+    // if neighbors are slivers, bridge to first non-sliver within GAP.
+    function scan(p, la, step, limit) {
+      var l1 = label[p + step];
+      if (l1 !== la) {
+        addContact(la, l1);
+        if (sliver[l1]) {
+          for (var j = 2; j <= T.GAP && j <= limit; j++) {
+            var lj = label[p + step * j];
+            if (lj === la) break;
+            if (!sliver[lj]) { addContact(la, lj); break; }
+          }
+        }
+      }
+    }
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        p = y * w + x;
+        if (x < w - 1) scan(p, label[p], 1, w - 1 - x);
+        if (y < h - 1) scan(p, label[p], w, h - 1 - y);
+      }
+    }
+
+    // per-comp boundary totals + boundary-weighted contrast
+    var nbLen = new Float64Array(NC);
+    var nbCon = new Float64Array(NC);
+    var keys = Object.keys(contacts);
+    for (var ki = 0; ki < keys.length; ki++) {
+      var ab = keys[ki].split(','); var a = +ab[0], b = +ab[1];
+      var len = contacts[keys[ki]];
+      var cd = dist(comps[a].mr, comps[a].mg, comps[a].mb, comps[b].mr, comps[b].mg, comps[b].mb);
+      nbLen[a] += len; nbLen[b] += len;
+      nbCon[a] += len * cd; nbCon[b] += len * cd;
+    }
+
+    var claimed = {};
+    var biggest = 0;
+    for (ci = 1; ci < NC; ci++) if (comps[ci].area > comps[biggest].area) biggest = ci;
+    var largeComps = [];
+    for (ci = 0; ci < NC; ci++) if (comps[ci].area / n >= T.LARGE) largeComps.push(ci);
+
+    /* ═══════ RAIDCON CONFINEMENT WAVEFRONT — ported from Face Painter ═══════
+       The proven discovery engine, now the one geometry fitter for every
+       MASCARA feature. Seed = the mask pixel farthest from the mask centroid
+       (Face Painter's seeding rule: that's an endpoint, so open runs trace
+       end to end). Then expand ring by ring: each frontier ring's centroid
+       extends the trail — points arrive ordered by traversal, so R1's
+       nearest-neighbor chaining and chain merging are gone — and each ring's
+       farthest-pair span is a thickness sample (span, not pixel count, so a
+       text hole still reads rail-to-rail like R1's slice extents did).
+       Single front, no branch queue: MASCARA features are pre-vetted single
+       components, so the centroid rides the centerline across holes instead
+       of splitting into rail branches. */
+    function waveTrace(mask2, mpix) {
+      if (!mpix.length) return null;
+      var cx3 = 0, cy3 = 0, i3, px3, py3;
+      for (i3 = 0; i3 < mpix.length; i3++) {
+        px3 = mpix[i3] % w; cx3 += px3; cy3 += (mpix[i3] - px3) / w;
+      }
+      cx3 /= mpix.length; cy3 /= mpix.length;
+      var seed = mpix[0], farD = -1;
+      for (i3 = 0; i3 < mpix.length; i3++) {
+        px3 = mpix[i3] % w; py3 = (mpix[i3] - px3) / w;
+        var fd = (px3 - cx3) * (px3 - cx3) + (py3 - cy3) * (py3 - cy3);
+        if (fd > farD) { farD = fd; seed = mpix[i3]; }
+      }
+      var seen = new Uint8Array(n);
+      seen[seed] = 1;
+      var sx3 = seed % w;
+      var front = [seed], trail = [[sx3 + 0.5, (seed - sx3) / w + 0.5]];
+      var widths = [], reached = 1, ring = 0;
+      while (front.length && ring++ < 4096) {
+        var next = [];
+        for (var fi2 = 0; fi2 < front.length; fi2++) {
+          var p3 = front[fi2]; px3 = p3 % w; py3 = (p3 - px3) / w;
+          for (var dy5 = -1; dy5 <= 1; dy5++) {
+            for (var dx5 = -1; dx5 <= 1; dx5++) {
+              if (!dx5 && !dy5) continue;
+              var nx3 = px3 + dx5, ny3 = py3 + dy5;
+              if (nx3 < 0 || nx3 >= w || ny3 < 0 || ny3 >= h) continue;
+              var q5 = ny3 * w + nx3;
+              if (mask2[q5] && !seen[q5]) { seen[q5] = 1; next.push(q5); }
+            }
+          }
+        }
+        if (!next.length) break;
+        // ring thickness = the ring's larger axis extent — the same rail-to-
+        // rail measure the old per-slice march took, so text holes still
+        // read full width and diagonal frontier offsets don't inflate it
+        var gx = 0, gy = 0;
+        var rx0 = Infinity, rx1 = -Infinity, ry0 = Infinity, ry1 = -Infinity;
+        for (fi2 = 0; fi2 < next.length; fi2++) {
+          px3 = next[fi2] % w; py3 = (next[fi2] - px3) / w;
+          gx += px3; gy += py3;
+          if (px3 < rx0) rx0 = px3; if (px3 > rx1) rx1 = px3;
+          if (py3 < ry0) ry0 = py3; if (py3 > ry1) ry1 = py3;
+        }
+        trail.push([gx / next.length + 0.5, gy / next.length + 0.5]);
+        widths.push(Math.max(rx1 - rx0, ry1 - ry0) + 1);
+        reached += next.length;
+        front = next;
+      }
+      return { trail: trail, widths: widths, coverage: reached / mpix.length };
+    }
+
+    /* ================= DIVIDERS (first — they claim their comps) ================= */
+    var minWH = Math.min(w, h), diag = Math.sqrt(w * w + h * h);
+    function frameLike(c3) {
+      var fb = (c3.x1 - c3.x0 + 1) * (c3.y1 - c3.y0 + 1);
+      return fb >= 0.85 * n && c3.area / fb < 0.25;
+    }
+    var cand = [];
+    for (ki = 0; ki < keys.length; ki++) {
+      ab = keys[ki].split(','); a = +ab[0]; b = +ab[1];
+      if (comps[a].area / n < T.DIV_MINAREA || comps[b].area / n < T.DIV_MINAREA) continue;
+      if (frameLike(comps[a]) || frameLike(comps[b])) continue;
+      if (contacts[keys[ki]] < T.DIV_CONTACT * minWH) continue;
+      if (comps[a].variance > T.DIV_FLAT || comps[b].variance > T.DIV_FLAT) continue;
+      var pc = dist(comps[a].mr, comps[a].mg, comps[a].mb, comps[b].mr, comps[b].mg, comps[b].mb);
+      if (pc < T.DIV_CONTRAST) continue;
+      cand.push({ a: a, b: b, contact: contacts[keys[ki]] });
+    }
+    cand.sort(function (x2, y2) { return y2.contact - x2.contact; });
+
+    var dividers = [];
+    for (ci = 0; ci < cand.length && dividers.length < T.MAX_DIV; ci++) {
+      if (claimed[cand[ci].a] || claimed[cand[ci].b]) continue;
+      var dv = buildDivider(cand[ci].a, cand[ci].b);
+      if (dv) {
+        dividers.push(dv);
+        claimed[dv.small] = true; claimed[dv.large] = true;
+      }
+    }
+
+    function boundaryPts(a2, b2) {
+      var pts = [];
+      function probe(p2, la, step, limit, px, py, dx, dy) {
+        if (la !== a2 && la !== b2) return;
+        var want = la === a2 ? b2 : a2;
+        for (var j = 1; j <= T.GAP && j <= limit; j++) {
+          var lj = label[p2 + step * j];
+          if (lj === la) return;
+          if (lj === want) { pts.push([px + dx * j / 2, py + dy * j / 2]); return; }
+          if (!sliver[lj]) return;
+        }
+      }
+      for (var yy = 0; yy < h; yy++) {
+        for (var xx = 0; xx < w; xx++) {
+          var pp = yy * w + xx;
+          if (xx < w - 1) probe(pp, label[pp], 1, w - 1 - xx, xx + 0.5, yy + 0.5, 1, 0);
+          if (yy < h - 1) probe(pp, label[pp], w, h - 1 - yy, xx + 0.5, yy + 0.5, 0, 1);
+        }
+      }
+      return pts;
+    }
+
+    function buildDivider(a2, b2) {
+      var pts = boundaryPts(a2, b2);
+      if (T.DEBUG) console.log('  bd(' + a2 + ',' + b2 + ') pts=' + pts.length);
+      if (pts.length < 8) return null;
+
+      // Rasterize the boundary midpoints into a blotted mask — the blot
+      // radius bridges the same anti-alias gaps CHAIN_JUMP used to hop —
+      // then run the wavefront along the band. Frontier centroids give
+      // the boundary curve already ordered end to end.
+      var RADB = Math.ceil(T.CHAIN_JUMP / 2);
+      var mask2 = new Uint8Array(n), mpix = [];
+      for (var qi2 = 0; qi2 < pts.length; qi2++) {
+        var bx3 = Math.round(pts[qi2][0]), by3 = Math.round(pts[qi2][1]);
+        for (var dy4 = -RADB; dy4 <= RADB; dy4++) {
+          var yy2 = by3 + dy4; if (yy2 < 0 || yy2 >= h) continue;
+          for (var dx4 = -RADB; dx4 <= RADB; dx4++) {
+            var xx2 = bx3 + dx4; if (xx2 < 0 || xx2 >= w) continue;
+            var q4 = yy2 * w + xx2;
+            if (!mask2[q4]) { mask2[q4] = 1; mpix.push(q4); }
+          }
+        }
+      }
+      var tr = waveTrace(mask2, mpix);
+      if (T.DEBUG && tr) console.log('  bd wave rings=' + tr.trail.length + ' cov=' + tr.coverage.toFixed(2));
+      // fragmented boundary (wavefront can't reach 60% of it) — same
+      // rejection the old best-chain-vs-points rule enforced
+      if (!tr || tr.coverage < 0.6) return null;
+      var chain = tr.trail;
+      if (chain.length < 3) return null;
+
+      var eps = T.DP_EPS * diag;
+      var simp = dpSimplify(chain, eps);
+      var qi;
+
+      var A = simp[0], Bp = simp[simp.length - 1];
+      var chord = Math.sqrt((Bp[0] - A[0]) * (Bp[0] - A[0]) + (Bp[1] - A[1]) * (Bp[1] - A[1]));
+      if (chord < 1) return null;
+      var maxDev = 0;
+      for (qi = 0; qi < chain.length; qi++) {
+        var dvv = perpDist(chain[qi], A, Bp);
+        if (dvv > maxDev) maxDev = dvv;
+      }
+      var ang = Math.abs(Math.atan2(Bp[1] - A[1], Bp[0] - A[0])) * 180 / Math.PI;
+      var axisAligned = ang < T.AXIS_DEG || Math.abs(ang - 90) < T.AXIS_DEG || Math.abs(ang - 180) < T.AXIS_DEG;
+      if (T.DEBUG) console.log('  bd simp=' + simp.length + ' maxDev=' + maxDev.toFixed(1) + ' ang=' + ang.toFixed(1) + ' A=(' + A[0].toFixed(0) + ',' + A[1].toFixed(0) + ') B=(' + Bp[0].toFixed(0) + ',' + Bp[1].toFixed(0) + ')');
+      if (maxDev < T.DIV_MAXDEV * diag && axisAligned) return null;
+
+      if (!snapEdge(simp[0]) || !snapEdge(simp[simp.length - 1])) { if (T.DEBUG) console.log('  bd snap FAIL'); return null; }
+
+      var small = comps[a2].area <= comps[b2].area ? a2 : b2;
+      var large = small === a2 ? b2 : a2;
+      var closure = pickClosure(simp, comps[small].area);
+      if (!closure) return null;
+
+      return {
+        small: small, large: large,
+        pts: simp.map(function (pt2) { return [pt2[0] / w, pt2[1] / h]; }),
+        corners: closure.map(function (pt3) { return [pt3[0] / w, pt3[1] / h]; }),
+        fill: [comps[small].mr, comps[small].mg, comps[small].mb],
+        liftTo: [comps[large].mr, comps[large].mg, comps[large].mb],
+        areaFrac: comps[small].area / n
+      };
+    }
+
+    function perpDist(P, A2, B3) {
+      var vx = B3[0] - A2[0], vy = B3[1] - A2[1];
+      var L = Math.sqrt(vx * vx + vy * vy);
+      if (L === 0) return 0;
+      return Math.abs((P[0] - A2[0]) * vy - (P[1] - A2[1]) * vx) / L;
+    }
+
+    function dpSimplify(pts2, eps2) {
+      var keep = new Uint8Array(pts2.length);
+      keep[0] = 1; keep[pts2.length - 1] = 1;
+      var st = [[0, pts2.length - 1]];
+      while (st.length) {
+        var seg = st.pop(), i0 = seg[0], i1 = seg[1];
+        var md = -1, mi = -1;
+        for (var j = i0 + 1; j < i1; j++) {
+          var dd = perpDist(pts2[j], pts2[i0], pts2[i1]);
+          if (dd > md) { md = dd; mi = j; }
+        }
+        if (md > eps2) { keep[mi] = 1; st.push([i0, mi]); st.push([mi, i1]); }
+      }
+      var out = [];
+      for (j = 0; j < pts2.length; j++) if (keep[j]) out.push([pts2[j][0], pts2[j][1]]);
+      return out;
+    }
+
+    function snapEdge(pt) {
+      var sx = T.EDGE_SNAP * w, sy = T.EDGE_SNAP * h;
+      var dl = pt[0], drr = w - pt[0], dt = pt[1], db2 = h - pt[1];
+      var m = Math.min(dl, drr, dt, db2);
+      if (m === dl && dl <= sx) { pt[0] = 0; return true; }
+      if (m === drr && drr <= sx) { pt[0] = w; return true; }
+      if (m === dt && dt <= sy) { pt[1] = 0; return true; }
+      if (m === db2 && db2 <= sy) { pt[1] = h; return true; }
+      return false;
+    }
+
+    // border parameter t in [0,4): (0,0)=0 (W,0)=1 (W,H)=2 (0,H)=3
+    function borderT(pt) {
+      if (pt[1] === 0) return pt[0] / w;
+      if (pt[0] === w) return 1 + pt[1] / h;
+      if (pt[1] === h) return 2 + (w - pt[0]) / w;
+      return 3 + (h - pt[1]) / h;
+    }
+    function cornerXY(t) {
+      t = ((t % 4) + 4) % 4;
+      if (t === 0) return [0, 0];
+      if (t === 1) return [w, 0];
+      if (t === 2) return [w, h];
+      return [0, h];
+    }
+    function pickClosure(simp, targetArea) {
+      var A2 = simp[0], B3 = simp[simp.length - 1];
+      var tA = borderT(A2), tB = borderT(B3);
+      var fwd = [], t = Math.ceil(tB); if (t === tB) t++;
+      for (var s2 = 0; s2 < 4; s2++) {
+        var tc = t + s2;
+        var rel = ((tc - tB) % 4 + 4) % 4, relA = ((tA - tB) % 4 + 4) % 4;
+        if (relA === 0) relA = 4;
+        if (rel >= relA) break;
+        fwd.push(cornerXY(tc));
+      }
+      var bwd = [], t2 = Math.floor(tB); if (t2 === tB) t2--;
+      for (s2 = 0; s2 < 4; s2++) {
+        var tc2 = t2 - s2;
+        var rel2 = ((tB - tc2) % 4 + 4) % 4, relA2 = ((tB - tA) % 4 + 4) % 4;
+        if (relA2 === 0) relA2 = 4;
+        if (rel2 >= relA2) break;
+        bwd.push(cornerXY(tc2));
+      }
+      function polyArea(corners) {
+        var poly = simp.concat(corners);
+        var ar = 0;
+        for (var j = 0; j < poly.length; j++) {
+          var k = (j + 1) % poly.length;
+          ar += poly[j][0] * poly[k][1] - poly[k][0] * poly[j][1];
+        }
+        return Math.abs(ar / 2);
+      }
+      var aF = polyArea(fwd), aB = polyArea(bwd);
+      return Math.abs(aF - targetArea) <= Math.abs(aB - targetArea) ? fwd : bwd;
+    }
+
+    /* ================= ISLANDS ================= */
+    var islands = [];
+    for (ci = 0; ci < NC; ci++) {
+      cc = comps[ci];
+      if (claimed[ci] || ci === biggest) continue;
+      var frac = cc.area / n;
+      if (frac < T.ISL_MIN || frac > T.ISL_MAX) continue;
+      if (cc.variance > T.ISL_FLAT) continue;
+      var bw = cc.x1 - cc.x0 + 1, bh = cc.y1 - cc.y0 + 1;
+      if (Math.min(bw, bh) < T.ISL_MINDIM) continue;
+      var solidity = cc.area / (bw * bh);
+      var aspect = Math.max(bw, bh) / Math.min(bw, bh);
+      var span = Math.max(bw / w, bh / h);
+      var isStripe = aspect >= 3 && span >= 0.5;
+      var geom = null;
+      if (isStripe) {
+        geom = waveFit(cc, ci);          // slanted/holey/curved stripes welcome
+        if (!geom) continue;
+        // photo-frame junk: fitted run hugging the border on the thickness axis
+        var vert2 = bh >= bw, gp0 = Infinity, gp1 = -Infinity;
+        for (var gi2 = 0; gi2 < geom.path.length; gi2++) {
+          var gv = vert2 ? geom.path[gi2][0] : geom.path[gi2][1];
+          if (gv < gp0) gp0 = gv; if (gv > gp1) gp1 = gv;
+        }
+        var ghw = geom.sw / 2;
+        if (vert2 ? (gp0 - ghw <= T.ISL_EDGE || gp1 + ghw >= w - T.ISL_EDGE)
+                  : (gp0 - ghw <= T.ISL_EDGE || gp1 + ghw >= h - T.ISL_EDGE)) continue;
+      } else {
+        if (solidity < T.ISL_SOLID) continue;
+      }
+      // must be a genuinely foreign color, not a pocket of a large region
+      var foreign = true;
+      for (var li = 0; li < largeComps.length; li++) {
+        var lc = largeComps[li];
+        if (lc === ci) continue;
+        if (dist(cc.mr, cc.mg, cc.mb, comps[lc].mr, comps[lc].mg, comps[lc].mb) < T.ISL_BG_NEAR) { foreign = false; break; }
+      }
+      if (!foreign) continue;
+      var contrast = nbLen[ci] > 0 ? nbCon[ci] / nbLen[ci] : 0;
+      if (contrast < T.ISL_CONTRAST) continue;
+      var isl = {
+        comp: ci,
+        score: contrast * Math.sqrt(frac) * (isStripe ? 1.5 : 1),
+        nx: cc.x0 / w, ny: cc.y0 / h, nw: bw / w, nh: bh / h,
+        fill: [cc.mr, cc.mg, cc.mb],
+        stripe: isStripe
+      };
+      if (geom) {
+        isl.path = geom.path.map(function (pq) { return [pq[0] / w, pq[1] / h]; });
+        isl.sw = geom.sw / w;
+      }
+      islands.push(isl);
+    }
+
+    // stripe measurement: wavefront along the component. The trail is the
+    // centerline (frontier centroids ride the center across text holes) and
+    // ring spans are thickness samples (a hole still reads rail-to-rail,
+    // like the old slice extents). Straight runs RDP-collapse to the old
+    // rect, slanted runs to the old parallelogram, and curved stripes —
+    // which the slice march could not represent — now fit too.
+    function waveFit(cc2, ci2) {
+      var mask2 = new Uint8Array(n), mpix = [];
+      for (var yy = cc2.y0; yy <= cc2.y1; yy++) {
+        for (var xx = cc2.x0; xx <= cc2.x1; xx++) {
+          var q3 = yy * w + xx;
+          if (label[q3] === ci2) { mask2[q3] = 1; mpix.push(q3); }
+        }
+      }
+      var tr = waveTrace(mask2, mpix);
+      if (!tr || tr.widths.length < 4) return null;
+      var se = tr.widths.slice().sort(function (a4, b4) { return a4 - b4; });
+      var med = se[se.length >> 1];
+      var iqr = se[(se.length * 3 / 4) | 0] - se[(se.length / 4) | 0];
+      if (med < T.STRIPE_MINW) return null;
+      if (iqr / med > T.STRIPE_IQR) return null;
+      // continuity: the traced run must span the long axis (+med covers the
+      // half-thickness the centroids sit inset from each end)
+      var vert = (cc2.y1 - cc2.y0) >= (cc2.x1 - cc2.x0);
+      var L = (vert ? cc2.y1 - cc2.y0 : cc2.x1 - cc2.x0) + 1;
+      var lo = Infinity, hi = -Infinity, k2, tv;
+      for (k2 = 0; k2 < tr.trail.length; k2++) {
+        tv = vert ? tr.trail[k2][1] : tr.trail[k2][0];
+        if (tv < lo) lo = tv; if (tv > hi) hi = tv;
+      }
+      if ((hi - lo + 1 + med) / L < T.STRIPE_CONT) return null;
+      // shed the seed-corner wobble (seed is a corner pixel; centroids reach
+      // the centerline within ~one thickness), straighten, then run the ends
+      // back out to the bbox walls so the stroke spans full length like the
+      // old fit did
+      var trail = tr.trail, drop = 0;
+      while (drop < trail.length - 2) {
+        var ddx0 = trail[drop][0] - trail[0][0], ddy0 = trail[drop][1] - trail[0][1];
+        if (ddx0 * ddx0 + ddy0 * ddy0 >= med * med) break;
+        drop++;
+      }
+      // eps floors at STRIPE_DRIFT and scales to half the thickness: label
+      // raggedness (blur peel, hole rails) wobbles the centroid within the
+      // band, so straight runs collapse clean while real curves — which
+      // deviate by multiples of the thickness — keep their points
+      var simp2 = dpSimplify(trail.slice(Math.min(drop, trail.length - 2)),
+                             Math.max(T.STRIPE_DRIFT, med / 2));
+      function extendEnd(pA, pB) {
+        var dx4 = pA[0] - pB[0], dy4 = pA[1] - pB[1];
+        var len = Math.sqrt(dx4 * dx4 + dy4 * dy4);
+        if (len < 1e-6) return;
+        dx4 /= len; dy4 /= len;
+        var t2 = Infinity;
+        if (dx4 > 1e-6) t2 = Math.min(t2, (cc2.x1 + 1 - pA[0]) / dx4);
+        if (dx4 < -1e-6) t2 = Math.min(t2, (cc2.x0 - pA[0]) / dx4);
+        if (dy4 > 1e-6) t2 = Math.min(t2, (cc2.y1 + 1 - pA[1]) / dy4);
+        if (dy4 < -1e-6) t2 = Math.min(t2, (cc2.y0 - pA[1]) / dy4);
+        if (t2 > 0 && t2 < med * 2) { pA[0] += dx4 * t2; pA[1] += dy4 * t2; }
+      }
+      extendEnd(simp2[0], simp2[1]);
+      extendEnd(simp2[simp2.length - 1], simp2[simp2.length - 2]);
+      return { path: simp2, sw: med };
+    }
+
+    islands.sort(function (a3, b3) { return b3.score - a3.score; });
+    var kept = [];
+    for (var ni = 0; ni < islands.length && kept.length < T.MAX_ISLANDS; ni++) {
+      var cd2 = islands[ni], clash = false;
+      for (var ei = 0; ei < kept.length; ei++) {
+        var kp = kept[ei];
+        var ix = Math.min(cd2.nx + cd2.nw, kp.nx + kp.nw) - Math.max(cd2.nx, kp.nx);
+        var iy = Math.min(cd2.ny + cd2.nh, kp.ny + kp.nh) - Math.max(cd2.ny, kp.ny);
+        if (ix <= 0 || iy <= 0) continue;
+        var inter = ix * iy, mn = Math.min(cd2.nw * cd2.nh, kp.nw * kp.nh);
+        if (inter / mn > T.ISL_OVERLAP) { clash = true; break; }
+      }
+      if (!clash) kept.push(cd2);
+    }
+    islands = kept;
+    for (var ii = 0; ii < islands.length; ii++) claimed[islands[ii].comp] = true;
+    for (ii = 0; ii < islands.length; ii++) {
+      var ic = islands[ii].comp, wsum = 0, wr = 0, wg = 0, wb = 0;
+      for (ki = 0; ki < keys.length; ki++) {
+        ab = keys[ki].split(','); a = +ab[0]; b = +ab[1];
+        var other = a === ic ? b : (b === ic ? a : -1);
+        if (other < 0 || claimed[other]) continue;
+        var l2 = contacts[keys[ki]];
+        wsum += l2; wr += l2 * comps[other].mr; wg += l2 * comps[other].mg; wb += l2 * comps[other].mb;
+      }
+      islands[ii].liftTo = wsum > 0
+        ? [wr / wsum, wg / wsum, wb / wsum]
+        : [comps[biggest].mr, comps[biggest].mg, comps[biggest].mb];
+    }
+
+    return {
+      w: w, h: h, label: label,
+      islands: islands, dividers: dividers,
+      peaks: peaks.length, comps: NC,
+      _comps: comps, _contacts: contacts
+    };
+  }
+
+  /* ---------- lift: inpaint features out of the KD input ---------- */
+  function lift(img, an) {
+    if (!an || (!an.islands.length && !an.dividers.length)) return;
+    var w = img.w, h = img.h, data = img.data;
+    var mw = an.w, mh = an.h, lab = an.label;
+    var repl = {};
+    var di, ii;
+    for (di = 0; di < an.dividers.length; di++) repl[an.dividers[di].small] = an.dividers[di].liftTo;
+    for (ii = 0; ii < an.islands.length; ii++) repl[an.islands[ii].comp] = an.islands[ii].liftTo; // islands win
+    var RAD = 2; // dilation radius in analysis px — swallows AA fringe
+    for (var y = 0; y < h; y++) {
+      var my = Math.min(mh - 1, Math.max(0, Math.round((y + 0.5) / h * mh - 0.5)));
+      for (var x = 0; x < w; x++) {
+        var mx = Math.min(mw - 1, Math.max(0, Math.round((x + 0.5) / w * mw - 0.5)));
+        var hit = null;
+        for (var dy = -RAD; dy <= RAD && !hit; dy++) {
+          var yy = my + dy; if (yy < 0 || yy >= mh) continue;
+          for (var dx = -RAD; dx <= RAD; dx++) {
+            var xx = mx + dx; if (xx < 0 || xx >= mw) continue;
+            var rp = repl[lab[yy * mw + xx]];
+            if (rp) { hit = rp; break; }
+          }
+        }
+        if (hit) {
+          var o = (y * w + x) * 4;
+          data[o] = hit[0]; data[o + 1] = hit[1]; data[o + 2] = hit[2]; data[o + 3] = 255;
+        }
+      }
+    }
+  }
+
+  /* ---------- svg overlay ---------- */
+  function fmt(v) { return Math.round(v * 100) / 100; }
+  function hex2(v) {
+    var s = Math.max(0, Math.min(255, Math.round(v))).toString(16);
+    return s.length < 2 ? '0' + s : s;
+  }
+  function colHex(c) {
+    var hr2 = Math.round(c[0]), hg2 = Math.round(c[1]), hb2 = Math.round(c[2]);
+    var qr = Math.round(hr2 / 17), qg = Math.round(hg2 / 17), qb = Math.round(hb2 / 17);
+    if (Math.abs(qr * 17 - hr2) <= 8 && Math.abs(qg * 17 - hg2) <= 8 && Math.abs(qb * 17 - hb2) <= 8)
+      return '#' + qr.toString(16) + qg.toString(16) + qb.toString(16);
+    return '#' + hex2(hr2) + hex2(hg2) + hex2(hb2);
+  }
+
+  // Catmull-Rom -> cubic Bezier open path through points (abs px)
+  function smoothD(P) {
+    var d = 'M' + fmt(P[0][0]) + ',' + fmt(P[0][1]);
+    if (P.length === 2) return d + 'L' + fmt(P[1][0]) + ',' + fmt(P[1][1]);
+    for (var i = 0; i < P.length - 1; i++) {
+      var p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)];
+      var c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+      var c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+      d += 'C' + fmt(c1x) + ',' + fmt(c1y) + ' ' + fmt(c2x) + ',' + fmt(c2y) + ' ' + fmt(p2[0]) + ',' + fmt(p2[1]);
+    }
+    return d;
+  }
+
+  function dividerPath(dv, W, H) {
+    var d = smoothD(dv.pts.map(function (p2) { return [p2[0] * W, p2[1] * H]; }));
+    for (var i = 0; i < dv.corners.length; i++) {
+      d += 'L' + fmt(dv.corners[i][0] * W) + ',' + fmt(dv.corners[i][1] * H);
+    }
+    return d + 'Z';
+  }
+
+  // stripe centerline as an open smooth path — stroked at the measured width
+  function stripePath(s, W, H) {
+    return smoothD(s.path.map(function (p2) { return [p2[0] * W, p2[1] * H]; }));
+  }
+
+  function svg(an, W, H) {
+    if (!an) return '';
+    var out = [];
+    var dvs = an.dividers.slice().sort(function (a, b) { return b.areaFrac - a.areaFrac; });
+    for (var i = 0; i < dvs.length; i++) {
+      out.push('<path d="' + dividerPath(dvs[i], W, H) + '" fill="' + colHex(dvs[i].fill) + '" shape-rendering="auto"/>');
+    }
+    for (i = 0; i < an.islands.length; i++) {
+      var s = an.islands[i];
+      if (s.path) {
+        out.push('<path d="' + stripePath(s, W, H) + '" fill="none" stroke="' + colHex(s.fill) +
+          '" stroke-width="' + fmt(s.sw * W) + '" shape-rendering="auto"/>');
+      } else {
+        out.push('<rect x="' + fmt(s.nx * W) + '" y="' + fmt(s.ny * H) +
+          '" width="' + fmt(s.nw * W) + '" height="' + fmt(s.nh * H) +
+          '" fill="' + colHex(s.fill) + '"/>');
+      }
+    }
+    if (!out.length) return '';
+    return '<g id="mascara">' + out.join('') + '</g>';
+  }
+
+  function count(an) { return an ? an.islands.length + an.dividers.length : 0; }
+
+  return { analyze: analyze, lift: lift, svg: svg, count: count, dividerPath: dividerPath, stripePath: stripePath, colHex: colHex, T: T };
+});
+
+</script>
+<script>
+/* =====================================================================
+   APEX R1 — referee + fusion layer over LF3 / SQUINT / MASCARA.
+
+   Nothing in either engine is "fixed" — both cores ride along verbatim.
+   APEX adds three things:
+     1  MASCARA becomes a SHARED pass: features are lifted out of both
+        engines' inputs (so neither wastes budget on them, and no
+        staircase ghost survives) and redrawn on top as crisp primitives.
+     2  Five candidate compositions are built:
+          SQ      squint alone (budget swept 32/64/96, knee-picked)
+          SQ+M    squint on the lifted frame + mascara overlay
+          LF      linefinder alone (its own auto-k sweep, untouched)
+          LF+M    linefinder on the lifted frame + mascara overlay
+          STACK   squint partition as the base coat, linefinder's traced
+                  regions (minus its full-bleed base) as the detail work,
+                  mascara on the very top
+     3  One referee. Every candidate is rasterized by the SAME pure
+        renderer and graded against the SAME source snapshot:
+          40% per-pixel color   (linefinder's proven sanity term)
+          22% block structure   (ditto)
+          25% edge fidelity     (boundary F1 with 1px tolerance — the
+                                 term that lets the edge master win)
+          13% salient features
+        Highest total is champion; smaller SVG breaks ties.
+   No knobs anywhere. Pure functions — runs in Node for smoke tests.
+   ===================================================================== */
+(function(root){
+"use strict";
+const A={VERSION:"R1"};
+
+/* ---------- fixed configuration — deliberately not exposed ---------- */
+const TRUTH=128;                 /* referee snapshot, long side          */
+const SQ_FIT=112;                /* squint working raster (its native)   */
+const MASC_FIT=224;              /* mascara analysis raster (its native) */
+const LF_FIT=640;                /* linefinder input, long side          */
+const SQ_BUDGETS=[32,64,96];     /* squint sweep                         */
+const KNEE=0.012;                /* same knee rule linefinder v3 uses    */
+const W_COLOR=0.40,W_STRUCT=0.22,W_EDGE=0.25,W_FEAT=0.13;
+const EDGE_T=26;                 /* luma gradient threshold, 0-255       */
+
+/* ---------- small helpers ---------- */
+function copyR(r){return {w:r.w,h:r.h,data:new Uint8ClampedArray(r.data)};}
+function r1(v){return Math.round(v*10)/10;}
+function r4(v){return Math.round(v*10000)/10000;}
+function byteLen(s){return (typeof TextEncoder!=="undefined")?new TextEncoder().encode(s).length:s.length;}
+function cd3(a0,a1,a2,b0,b1,b2){const dr=a0-b0,dg=a1-b1,db=a2-b2;return Math.sqrt(dr*dr+dg*dg+db*db);}
+
+/* =====================================================================
+   REFEREE — one truth, one metric
+   ===================================================================== */
+function edgeMap(r){
+  const w=r.w,h=r.h,d=r.data,g=new Float32Array(w*h);
+  for(let i=0;i<w*h;i++){const o=i*4;g[i]=0.2126*d[o]+0.7152*d[o+1]+0.0722*d[o+2];}
+  const e=new Uint8Array(w*h);
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+    const i=y*w+x;
+    const gx=Math.abs(g[i+1]-g[i-1]),gy=Math.abs(g[i+w]-g[i-w]);
+    if(Math.max(gx,gy)>EDGE_T)e[i]=1;
+  }
+  return e;
+}
+function dilate1(e,w,h){
+  const o=new Uint8Array(e);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    if(!e[y*w+x])continue;
+    for(let dy=-1;dy<=1;dy++){const yy=y+dy;if(yy<0||yy>=h)continue;
+      for(let dx=-1;dx<=1;dx++){const xx=x+dx;if(xx<0||xx>=w)continue;o[yy*w+xx]=1;}}
+  }
+  return o;
+}
+function edgeF1(truthE,candE,w,h){
+  const dT=dilate1(truthE,w,h),dC=dilate1(candE,w,h);
+  let nT=0,nC=0,hitC=0,hitT=0;
+  for(let i=0;i<w*h;i++){
+    if(truthE[i])nT++;
+    if(candE[i])nC++;
+    if(candE[i]&&dT[i])hitC++;
+    if(truthE[i]&&dC[i])hitT++;
+  }
+  if(nT<8&&nC<8)return 1;               /* both essentially edgeless      */
+  const P=nC?hitC/nC:0,R=nT?hitT/nT:1;
+  return (P+R)?2*P*R/(P+R):0;
+}
+function blockMeans(r,nAcross){          /* linefinder v3's block logic   */
+  const c=Math.max(2,Math.ceil(Math.max(r.w,r.h)/nAcross));
+  const nx=Math.ceil(r.w/c),ny=Math.ceil(r.h/c);
+  const m=new Float64Array(nx*ny*3),cnt=new Float64Array(nx*ny),d=r.data;
+  for(let y=0;y<r.h;y++){const by=(y/c)|0;
+    for(let x=0;x<r.w;x++){
+      const b=by*nx+((x/c)|0),o=(y*r.w+x)*4;
+      m[b*3]+=d[o];m[b*3+1]+=d[o+1];m[b*3+2]+=d[o+2];cnt[b]++;
+    }}
+  for(let b=0;b<nx*ny;b++)if(cnt[b]){m[b*3]/=cnt[b];m[b*3+1]/=cnt[b];m[b*3+2]/=cnt[b];}
+  return {nx,ny,m};
+}
+function grade(truth,truthE,render){
+  const n=truth.w*truth.h,a=truth.data,b=render.data;
+  /* per-pixel color */
+  let cSum=0;
+  for(let i=0;i<n;i++){const o=i*4;
+    cSum+=1-Math.min(1,cd3(a[o],a[o+1],a[o+2],b[o],b[o+1],b[o+2])/300);}
+  const color=cSum/n;
+  /* block structure + salient features */
+  const BA=blockMeans(truth,12),BB=blockMeans(render,12),nb=BA.nx*BA.ny;
+  const oAll=[0,0,0],rAll=[0,0,0];
+  for(let i=0;i<nb;i++)for(let c=0;c<3;c++){oAll[c]+=BA.m[i*3+c]/nb;rAll[c]+=BB.m[i*3+c]/nb;}
+  let sSum=0,salient=0,matched=0;
+  for(let i=0;i<nb;i++){
+    const bo0=BA.m[i*3],bo1=BA.m[i*3+1],bo2=BA.m[i*3+2];
+    const br0=BB.m[i*3],br1=BB.m[i*3+1],br2=BB.m[i*3+2];
+    sSum+=1-Math.min(1,cd3(bo0,bo1,bo2,br0,br1,br2)/300);
+    if(cd3(bo0,bo1,bo2,oAll[0],oAll[1],oAll[2])>45){
+      salient++;
+      if(cd3(br0,br1,br2,rAll[0],rAll[1],rAll[2])>28&&cd3(bo0,bo1,bo2,br0,br1,br2)<95)matched++;
+    }
+  }
+  const struct=sSum/nb,feat=salient?matched/salient:1;
+  const edge=edgeF1(truthE,edgeMap(render),truth.w,truth.h);
+  const total=W_COLOR*color+W_STRUCT*struct+W_EDGE*edge+W_FEAT*feat;
+  return {total,color,struct,edge,feat};
+}
+
+/* =====================================================================
+   GEOMETRY — every layer converted to apex space (source px), then one
+   pure rasterizer (linefinder's, exported) renders all of them alike.
+   ===================================================================== */
+function squintShapes(sq,W,H){
+  const sx=W/sq.gw,sy=H/sq.gh,out=[];
+  for(const c of sq.cells)
+    out.push({type:"rect",x:c.x*sx,y:c.y*sy,w:c.w*sx,h:c.h*sy,fill:[c.mr,c.mg,c.mb]});
+  return out;
+}
+function lfShapes(lf,W,H){
+  const sx=W/lf.gw,sy=H/lf.gh,out=[];
+  const list=lf.dropBase?lf.shapes.slice(1):lf.shapes;
+  for(const s of list){
+    if(s.type==="rect")out.push({type:"rect",x:s.x*sx,y:s.y*sy,w:s.w*sx,h:s.h*sy,fill:s.fill});
+    else if(s.type==="ellipse")out.push({type:"ellipse",cx:s.cx*sx,cy:s.cy*sy,rx:s.rx*sx,ry:s.ry*sy,fill:s.fill});
+    else out.push({type:"poly",pts:s.pts.map(p=>[p[0]*sx,p[1]*sy]),fill:s.fill});
+  }
+  return out;
+}
+/* flatten a Catmull-Rom run with the exact control math MASCARA.smoothD
+   uses, so the scoring raster tracks the emitted bezier sub-pixel close */
+function flattenCR(P,steps){
+  if(P.length<2)return P.map(p=>p.slice());
+  const out=[P[0].slice()];
+  for(let i=0;i<P.length-1;i++){
+    const p0=P[Math.max(0,i-1)],p1=P[i],p2=P[i+1],p3=P[Math.min(P.length-1,i+2)];
+    const c1x=p1[0]+(p2[0]-p0[0])/6,c1y=p1[1]+(p2[1]-p0[1])/6;
+    const c2x=p2[0]-(p3[0]-p1[0])/6,c2y=p2[1]-(p3[1]-p1[1])/6;
+    for(let s=1;s<=steps;s++){
+      const t=s/steps,u=1-t;
+      out.push([u*u*u*p1[0]+3*u*u*t*c1x+3*u*t*t*c2x+t*t*t*p2[0],
+                u*u*u*p1[1]+3*u*u*t*c1y+3*u*t*t*c2y+t*t*t*p2[1]]);
+    }
+  }
+  return out;
+}
+function stripePoly(path,sw){
+  const P=flattenCR(path,6);
+  if(P.length<2)return null;
+  const L=[],R=[];
+  for(let i=0;i<P.length;i++){
+    const a=P[Math.max(0,i-1)],b=P[Math.min(P.length-1,i+1)];
+    let dx=b[0]-a[0],dy=b[1]-a[1];
+    const len=Math.hypot(dx,dy)||1;dx/=len;dy/=len;
+    const nx=-dy*sw/2,ny=dx*sw/2;
+    L.push([P[i][0]+nx,P[i][1]+ny]);
+    R.push([P[i][0]-nx,P[i][1]-ny]);
+  }
+  R.reverse();
+  return L.concat(R);
+}
+function mascaraShapes(an,W,H){
+  const out=[];
+  const dvs=an.dividers.slice().sort((a,b)=>b.areaFrac-a.areaFrac);
+  for(const dv of dvs){
+    const curve=flattenCR(dv.pts.map(p=>[p[0]*W,p[1]*H]),6);
+    const poly=curve.concat(dv.corners.map(p=>[p[0]*W,p[1]*H]));
+    if(poly.length>=3)out.push({type:"poly",pts:poly,fill:dv.fill});
+  }
+  for(const s of an.islands){
+    if(s.path){
+      const poly=stripePoly(s.path.map(p=>[p[0]*W,p[1]*H]),s.sw*W);
+      if(poly)out.push({type:"poly",pts:poly,fill:s.fill});
+    }else{
+      out.push({type:"rect",x:s.nx*W,y:s.ny*H,w:s.nw*W,h:s.nh*H,fill:s.fill});
+    }
+  }
+  return out;
+}
+function candShapes(cand,W,H){
+  const p=cand.parts,shapes=[];
+  if(p.sq)shapes.push(...squintShapes(p.sq,W,H));
+  if(p.lf)shapes.push(...lfShapes(p.lf,W,H));
+  if(p.ma)shapes.push(...mascaraShapes(p.ma,W,H));
+  return shapes;
+}
+function renderCand(cand,W,H,tw,th){
+  return root.LF3.rasterizeShapes(candShapes(cand,W,H),W,H,tw,th);
+}
+
+/* ---------- SVG emit: one viewBox in source px, each engine layer kept
+   in its native integer grid inside a scale group (squint keeps its
+   crispEdges identity), mascara drawn by its own emitter on top ---------- */
+function svgOf(cand,W,H){
+  const LF=root.LF3,MA=root.MASCARA,p=cand.parts,parts=[];
+  parts.push("<"+"?xml version=\"1.0\" encoding=\"UTF-8\"?"+">");
+  parts.push("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""+W+"\" height=\""+H+"\" viewBox=\"0 0 "+W+" "+H+"\">");
+  parts.push("<"+"!-- APEX R1 · "+cand.label+" · referee "+(cand.score.total*100).toFixed(1)+"% --"+">");
+  if(p.sq){
+    const sx=r4(W/p.sq.gw),sy=r4(H/p.sq.gh);
+    const groups=new Map();
+    for(const c of p.sq.cells){
+      const col=LF.hex([c.mr,c.mg,c.mb]);
+      if(!groups.has(col))groups.set(col,[]);
+      groups.get(col).push(c);
+    }
+    parts.push("<g transform=\"scale("+sx+" "+sy+")\" shape-rendering=\"crispEdges\">");
+    for(const [col,cs] of groups){
+      let d="";
+      for(const c of cs)d+="M"+c.x+","+c.y+"h"+c.w+"v"+c.h+"h-"+c.w+"z";
+      parts.push("<path d=\""+d+"\" fill=\""+col+"\"/>");
+    }
+    parts.push("</g>");
+  }
+  if(p.lf){
+    const sx=r4(W/p.lf.gw),sy=r4(H/p.lf.gh);
+    const list=p.lf.dropBase?p.lf.shapes.slice(1):p.lf.shapes;
+    parts.push("<g transform=\"scale("+sx+" "+sy+")\">");
+    for(const s of list){
+      const f=LF.hex(s.fill);
+      if(s.type==="rect")
+        parts.push("<rect x=\""+r1(s.x)+"\" y=\""+r1(s.y)+"\" width=\""+r1(s.w)+"\" height=\""+r1(s.h)+"\" fill=\""+f+"\"/>");
+      else if(s.type==="ellipse")
+        parts.push("<ellipse cx=\""+r1(s.cx)+"\" cy=\""+r1(s.cy)+"\" rx=\""+r1(s.rx)+"\" ry=\""+r1(s.ry)+"\" fill=\""+f+"\"/>");
+      else
+        parts.push("<path d=\"M"+s.pts.map(q=>r1(q[0])+" "+r1(q[1])).join("L")+"Z\" fill=\""+f+"\"/>");
+    }
+    parts.push("</g>");
+  }
+  if(p.ma){
+    const layer=MA.svg(p.ma,W,H);
+    if(layer)parts.push(layer);
+  }
+  parts.push("</svg>");
+  return parts.join("\n");
+}
+
+/* =====================================================================
+   PIPELINE
+   ===================================================================== */
+A.run=async function(src,hooks){
+  hooks=hooks||{};
+  const emit=(t,d)=>{if(hooks.onEvent)hooks.onEvent(t,d);};
+  const tick=hooks.tick||(()=>Promise.resolve());
+  const LF=root.LF3,SQ=root.SQUINT,MA=root.MASCARA;
+  if(!LF||!SQ||!MA)throw {message:"ENGINE MISSING — LF3 / SQUINT / MASCARA must load first"};
+  if(Math.max(src.w,src.h)<32)
+    throw {message:"IMAGE TOO SMALL — need at least 32 px on the long side"};
+
+  const outW=src.w,outH=src.h;
+  let grades=0;
+  const doGrade=render=>{grades++;emit("check",{n:grades});return grade(truth,truthE,render);};
+
+  /* -- 1 PREP -- */
+  emit("stage",{id:"prep",name:"PREP",info:"truth snapshot + working rasters"});
+  const truth=LF.boxDownscale(src,TRUTH);
+  const truthE=edgeMap(truth);
+  const sq112=LF.boxDownscale(src,SQ_FIT);
+  const ma224=LF.boxDownscale(src,MASC_FIT);
+  const lfBase=LF.boxDownscale(src,LF_FIT);
+  emit("done",{id:"prep",info:outW+"×"+outH+" px · truth "+truth.w+"×"+truth.h+
+    " · squint "+sq112.w+"×"+sq112.h+" · linefinder "+lfBase.w+"×"+lfBase.h});
+  await tick();
+
+  /* -- 2 MASCARA pre-pass (shared by both engines) -- */
+  emit("stage",{id:"masc",name:"MASCARA",info:"feature scan at 2× — dividers · stripes · islands"});
+  await tick();
+  const an=MA.analyze(ma224);
+  const nFeat=MA.count(an);
+  emit("done",{id:"masc",info:nFeat
+    ?an.dividers.length+" divider(s) · "+an.islands.length+" island(s) — lifted from both engines, redrawn on top"
+    :"no liftable features — both engines run on the raw frame"});
+  await tick();
+
+  /* -- 3 SQUINT sweep on the raw frame, referee-picked budget -- */
+  emit("stage",{id:"sq",name:"SQUINT",info:"KD split sweep — referee picks the cell budget"});
+  await tick();
+  const q112=SQ.quantize32(sq112.data,sq112.w,sq112.h);
+  const sqRuns=[];
+  for(const b of SQ_BUDGETS){
+    const res=SQ.abstract({w:sq112.w,h:sq112.h,data:q112},b);
+    const probe={parts:{sq:{cells:res.cells,gw:sq112.w,gh:sq112.h},lf:null,ma:null}};
+    const render=renderCand(probe,outW,outH,truth.w,truth.h);
+    sqRuns.push({b,res,score:doGrade(render)});
+    emit("cands",{id:"sq",cands:sqRuns.map(r=>({label:r.b+" cells",score:r.score.total}))});
+    await tick();
+  }
+  let bestT=-1;
+  for(const r of sqRuns)if(r.score.total>bestT)bestT=r.score.total;
+  let sqPick=sqRuns[sqRuns.length-1];
+  for(const r of sqRuns)if(r.score.total>=bestT-KNEE){sqPick=r;break;}
+  emit("cands",{id:"sq",cands:sqRuns.map(r=>({label:r.b+" cells",score:r.score.total,win:r===sqPick,rej:r!==sqPick}))});
+  emit("done",{id:"sq",info:sqPick.b+" cells picked (knee rule) · "+sqPick.res.palette.length+" colors"});
+  await tick();
+
+  /* -- 4 SQUINT on the lifted frame (shipped squint+mascara behavior) -- */
+  let sqLift=null;
+  if(nFeat){
+    const lifted=copyR(sq112);
+    MA.lift(lifted,an);
+    const ql=SQ.quantize32(lifted.data,lifted.w,lifted.h);
+    sqLift=SQ.abstract({w:lifted.w,h:lifted.h,data:ql},sqPick.b);
+  }
+
+  /* -- 5 LINEFINDER, raw frame (its own auto-k sweep, untouched) -- */
+  emit("stage",{id:"lf",name:"LINEFINDER",info:"full segmentation, auto-k (self-graded internally)"});
+  await tick();
+  const lfC=await LF.process(lfBase,{tick});
+  emit("done",{id:"lf",info:"k="+lfC.k+" · "+lfC.regions+" regions · "+lfC.verts+
+    " vertices · internal sanity "+(lfC.score*100).toFixed(1)+"%"});
+  await tick();
+
+  /* -- 6 LINEFINDER on the lifted frame -- */
+  let lfD=null;
+  if(nFeat){
+    emit("stage",{id:"lf2",name:"LINEFINDER × MASCARA",info:"features lifted out, budget goes elsewhere"});
+    await tick();
+    const liftedL=copyR(lfBase);
+    MA.lift(liftedL,an);
+    lfD=await LF.process(liftedL,{tick});
+    emit("done",{id:"lf2",info:"k="+lfD.k+" · "+lfD.regions+" regions on the lifted frame"});
+    await tick();
+  }
+
+  /* -- 7 REFEREE: build, render, grade every candidate -- */
+  emit("stage",{id:"ref",name:"REFEREE",info:"one truth, one metric — every composition rendered + graded"});
+  await tick();
+  const cands=[];
+  function addCand(id,label,parts,note){
+    const cand={id,label,parts,note};
+    cand.render=renderCand(cand,outW,outH,truth.w,truth.h);
+    cand.score=doGrade(cand.render);
+    cand.svg=svgOf(cand,outW,outH);
+    cand.bytes=byteLen(cand.svg);
+    cands.push(cand);
+    emit("cands",{id:"ref",cands:cands.map(c=>({label:c.id,score:c.score.total}))});
+  }
+  addCand("SQ","SQUINT",
+    {sq:{cells:sqPick.res.cells,gw:sq112.w,gh:sq112.h},lf:null,ma:null},
+    sqPick.b+" KD cells · "+sqPick.res.palette.length+" colors");
+  await tick();
+  if(sqLift){
+    addCand("SQ+M","SQUINT × MASCARA",
+      {sq:{cells:sqLift.cells,gw:sq112.w,gh:sq112.h},lf:null,ma:an},
+      sqPick.b+" cells on the lifted frame + "+nFeat+" feature(s)");
+    await tick();
+  }
+  addCand("LF","LINEFINDER",
+    {sq:null,lf:{shapes:lfC.shapes,gw:lfC.W,gh:lfC.H,dropBase:false},ma:null},
+    "k="+lfC.k+" · "+lfC.regions+" regions");
+  await tick();
+  if(lfD){
+    addCand("LF+M","LINEFINDER × MASCARA",
+      {sq:null,lf:{shapes:lfD.shapes,gw:lfD.W,gh:lfD.H,dropBase:false},ma:an},
+      "k="+lfD.k+" · "+lfD.regions+" regions on the lifted frame + "+nFeat+" feature(s)");
+    await tick();
+  }
+  const stSq=sqLift||sqPick.res,stLf=lfD||lfC;
+  addCand("STACK","APEX STACK",
+    {sq:{cells:stSq.cells,gw:sq112.w,gh:sq112.h},
+     lf:{shapes:stLf.shapes,gw:stLf.W,gh:stLf.H,dropBase:true},
+     ma:nFeat?an:null},
+    "SQUINT "+sqPick.b+"-cell base under LINEFINDER detail"+(nFeat?" + MASCARA ("+nFeat+")":""));
+  await tick();
+
+  /* champion: highest total, smaller file breaks ties */
+  let champ=cands[0];
+  for(const c of cands){
+    if(c.score.total>champ.score.total+1e-9)champ=c;
+    else if(Math.abs(c.score.total-champ.score.total)<=1e-9&&c.bytes<champ.bytes)champ=c;
+  }
+  emit("cands",{id:"ref",cands:cands.map(c=>({label:c.id,score:c.score.total,win:c===champ,rej:c!==champ}))});
+  emit("done",{id:"ref",info:"champion: "+champ.label+" · "+(champ.score.total*100).toFixed(1)+
+    "% · "+cands.length+" candidates · "+grades+" grades"});
+
+  return {cands,champ,truth,truthE,outW,outH,nFeat,sqBudget:sqPick.b,
+          lfK:lfC.k,grades,an:nFeat?an:null};
+};
+
+/* ---------- built-in test pattern — pure, shared with the Node harness.
+   Designed to feed every subsystem: a curved border-to-border divider
+   (mascara), an orange stripe (mascara), two block islands, an ellipse
+   candidate, and two large flat zones (squint + linefinder). ---------- */
+A.makeTestRaster=function(){
+  const w=560,h=400,data=new Uint8ClampedArray(w*h*4);
+  for(let y=0;y<h;y++){
+    for(let x=0;x<w;x++){
+      const split=210+45*Math.sin(x/w*2.6);
+      let r,g,b;
+      if(y<split){r=201;g=212;b=222;}          /* upper zone            */
+      else{r=138;g=146;b=150;}                 /* lower zone            */
+      const dx=x-140,dy=y-120;
+      if(dx*dx+dy*dy<1600){r=40;g=88;b=200;}   /* blue disc, r=40       */
+      if(x>=396&&x<516&&y>=48&&y<128){r=35;g=38;b=44;}   /* dark display */
+      if(x>=36&&x<524&&y>=300&&y<314){r=226;g=110;b=30;} /* orange stripe*/
+      const o=(y*w+x)*4;
+      data[o]=r;data[o+1]=g;data[o+2]=b;data[o+3]=255;
+    }
+  }
+  return {w,h,data};
+};
+
+/* internals exposed for the harness */
+A._grade=grade;A._edgeMap=edgeMap;A._candShapes=candShapes;A._renderCand=renderCand;
+root.APEX=A;
+if(typeof module!=="undefined"&&module.exports)module.exports=A;
+})(typeof globalThis!=="undefined"?globalThis:this);
+</script>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const zone=$("zone"),zoneMsg=$("zoneMsg"),zoneHint=$("zoneHint"),file=$("file");
+let busy=false,queued=false,lastRes=null,lastRaster=null,lastName="image",viewIdx=0;
+let blinkTimer=null,cmpMode="blink",blinkFrame=0;
+
+/* ---------- input: one tap, or drop, or paste ---------- */
+zone.addEventListener("click",e=>{if(e.target.id!=="demoBtn"&&!busy)file.click();});
+zone.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&!busy){e.preventDefault();file.click();}});
+file.addEventListener("change",()=>{if(file.files[0])handleFile(file.files[0]);file.value="";});
+document.addEventListener("dragover",e=>e.preventDefault());
+document.addEventListener("drop",e=>{e.preventDefault();if(!busy&&e.dataTransfer.files[0])handleFile(e.dataTransfer.files[0]);});
+document.addEventListener("paste",e=>{
+  if(busy)return;
+  for(const it of (e.clipboardData?.items||[]))
+    if(it.type.startsWith("image/")){handleFile(it.getAsFile());break;}
+});
+$("demoBtn").addEventListener("click",e=>{
+  e.stopPropagation();
+  if(!busy){lastName="test-pattern";lastRaster=APEX.makeTestRaster();rerun(true);}
+});
+
+function zoneState(msg,hint,err){
+  zoneMsg.textContent=msg;zone.classList.toggle("err",!!err);
+  if(hint!==undefined)zoneHint.textContent=hint;
+}
+
+async function handleFile(f){
+  if(!f)return;
+  if(f.type&&!f.type.startsWith("image/")){
+    zoneState("NOT AN IMAGE FILE","that was "+(f.type||"an unknown type")+" — load a photo or screenshot",true);
+    return;
+  }
+  try{
+    lastRaster=await decode(f);
+    lastName=(f.name||"image").replace(/\.[^.]+$/,"");
+    rerun(true);
+  }catch(err){
+    zoneState("COULD NOT DECODE IMAGE","this browser can't read that format — try PNG or JPG",true);
+  }
+}
+
+/* decode honoring EXIF orientation where supported */
+async function decode(f){
+  let bmp=null;
+  if(window.createImageBitmap){
+    try{bmp=await createImageBitmap(f,{imageOrientation:"from-image"});}
+    catch(e){try{bmp=await createImageBitmap(f);}catch(e2){}}
+  }
+  if(!bmp){
+    bmp=await new Promise((res,rej)=>{
+      const url=URL.createObjectURL(f),img=new Image();
+      img.onload=()=>{URL.revokeObjectURL(url);res(img);};
+      img.onerror=()=>{URL.revokeObjectURL(url);rej(new Error("decode"));};
+      img.src=url;
+    });
+  }
+  const w=bmp.width,h=bmp.height;
+  if(!w||!h)throw new Error("empty");
+  const cap=2000,sc=Math.min(1,cap/Math.max(w,h));
+  const cw=Math.max(1,Math.round(w*sc)),ch=Math.max(1,Math.round(h*sc));
+  const cv=document.createElement("canvas");cv.width=cw;cv.height=ch;
+  const cx=cv.getContext("2d",{willReadFrequently:true});
+  cx.drawImage(bmp,0,0,cw,ch);
+  return {w:cw,h:ch,data:cx.getImageData(0,0,cw,ch).data};
+}
+
+/* ---------- stage log ---------- */
+const stageRows=new Map();
+function stageRow(d){
+  let row=stageRows.get(d.id);
+  if(!row){
+    row=document.createElement("div");row.className="stage run";
+    row.innerHTML='<div class="nm"></div><div class="info"></div><div class="chips hidden"></div>';
+    $("stages").appendChild(row);stageRows.set(d.id,row);
+  }
+  if(d.name)row.querySelector(".nm").textContent=d.name;
+  if(d.info!==undefined)row.querySelector(".info").textContent=d.info;
+  return row;
+}
+function onEvent(type,d){
+  if(type==="stage"){stageRow(d);}
+  else if(type==="done"){
+    const row=stageRow(d);row.classList.remove("run");row.classList.add("done");
+    if(d.info!==undefined)row.querySelector(".info").textContent=d.info;
+  }
+  else if(type==="cands"){
+    const row=stageRow(d),box=row.querySelector(".chips");
+    box.classList.remove("hidden");box.innerHTML="";
+    for(const c of d.cands){
+      const el=document.createElement("span");
+      el.className="chip"+(c.win?" win":"")+(c.rej?" rej":"");
+      el.textContent=c.label+(c.score!=null?" · "+c.score.toFixed(3):"");
+      box.appendChild(el);
+    }
+  }
+  else if(type==="check"){$("gradeCount").textContent=d.n;}
+}
+
+/* ---------- run ---------- */
+async function rerun(fresh){
+  if(!lastRaster)return;
+  if(busy){queued=true;return;}
+  busy=true;queued=false;
+  zone.classList.add("busy","slim");zone.classList.remove("err");
+  zoneState("WORKING…","two engines + a referee — this takes a few seconds");
+  stageRows.clear();$("stages").innerHTML="";$("gradeCount").textContent="0";
+  stopBlink();
+  $("stagePanel").classList.remove("hidden");
+  if(fresh)for(const id of ["champPanel","boardPanel","cmpPanel","srcPanel"])$(id).classList.add("hidden");
+  try{
+    const res=await APEX.run(lastRaster,{onEvent,tick:()=>new Promise(r=>setTimeout(r,12))});
+    lastRes=res;
+    viewIdx=res.cands.indexOf(res.champ);
+    showAll();
+    zoneState("TAP TO LOAD ANOTHER IMAGE","drop / paste works too — the referee reruns every time");
+  }catch(err){
+    zoneState(err&&err.message?err.message:"PROCESSING FAILED","try another image",true);
+  }
+  zone.classList.remove("busy");busy=false;
+  if(queued)rerun(false);
+}
+
+/* ---------- panels ---------- */
+function showAll(){
+  showCand(viewIdx);
+  buildBoard();
+  drawRaster($("srcCanvas"),LF3.boxDownscale(lastRaster,480));
+  $("srcMeta").textContent=lastRes.outW+"×"+lastRes.outH+" px";
+  $("srcPanel").classList.remove("hidden");
+  $("cmpPanel").classList.remove("hidden");
+  setCmpMode(matchMedia("(prefers-reduced-motion: reduce)").matches?"src":"blink");
+}
+
+function showCand(i){
+  viewIdx=i;
+  const cand=lastRes.cands[i],isChamp=cand===lastRes.champ;
+  const badge=$("badge");
+  badge.textContent=isChamp
+    ?"REFEREE PICK — "+cand.label
+    :"VIEWING "+cand.label+" — referee picked "+lastRes.champ.label;
+  badge.classList.toggle("pick",isChamp);
+  const blob=new Blob([cand.svg],{type:"image/svg+xml"});
+  const url=URL.createObjectURL(blob);
+  const img=$("svgimg");
+  if(img.dataset.url)URL.revokeObjectURL(img.dataset.url);
+  img.src=url;img.dataset.url=url;
+  $("champMeta").textContent=lastRes.outW+"×"+lastRes.outH+" px";
+  const pct=cand.score.total*100;
+  $("scoreNum").textContent=pct.toFixed(1)+"%";
+  $("scoreBar").style.width="0%";
+  requestAnimationFrame(()=>{$("scoreBar").style.width=Math.max(2,pct)+"%";});
+  $("scoreBreak").textContent=
+    "color "+(cand.score.color*100).toFixed(0)+"% · structure "+(cand.score.struct*100).toFixed(0)+
+    "% · edges "+(cand.score.edge*100).toFixed(0)+"% · features "+(cand.score.feat*100).toFixed(0)+"%";
+  $("candInfo").textContent=cand.note+" · "+(cand.bytes/1024).toFixed(1)+" KB";
+  $("champPanel").classList.remove("hidden");
+  for(const [idx,row] of boardRows)row.setAttribute("aria-pressed",idx===i?"true":"false");
+  if(!$("cmpPanel").classList.contains("hidden"))renderCmpFrame();
+}
+
+const boardRows=new Map();
+function buildBoard(){
+  const board=$("board");board.innerHTML="";boardRows.clear();
+  const order=lastRes.cands.map((c,i)=>i).sort((a,b)=>lastRes.cands[b].score.total-lastRes.cands[a].score.total);
+  const top=lastRes.champ.score.total;
+  for(const i of order){
+    const c=lastRes.cands[i];
+    const row=document.createElement("button");
+    row.type="button";
+    row.className="brow"+(c===lastRes.champ?" champ":"");
+    row.setAttribute("aria-pressed",i===viewIdx?"true":"false");
+    const cv=document.createElement("canvas");
+    drawRaster(cv,c.render);
+    const bl=document.createElement("div");bl.className="bl";
+    const bn=document.createElement("div");bn.className="bn";bn.textContent=c.label;
+    const bs=document.createElement("div");bs.className="bs";
+    const d=(c.score.total-top)*100;
+    bs.textContent=(c.score.total*100).toFixed(1)+"%"+
+      (c===lastRes.champ?"":" · Δ"+d.toFixed(1))+" · "+(c.bytes/1024).toFixed(1)+" KB";
+    bl.appendChild(bn);bl.appendChild(bs);
+    row.appendChild(cv);row.appendChild(bl);
+    if(c===lastRes.champ){
+      const pk=document.createElement("span");pk.className="pk";pk.textContent="PICK";
+      row.appendChild(pk);
+    }
+    row.addEventListener("click",()=>showCand(i));
+    board.appendChild(row);
+    boardRows.set(i,row);
+  }
+  $("boardPanel").classList.remove("hidden");
+}
+
+/* ---------- comparator ---------- */
+function drawRaster(canvas,r){
+  canvas.width=r.w;canvas.height=r.h;
+  canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(r.data),r.w,r.h),0,0);
+}
+function drawDiff(canvas){
+  const t=lastRes.truth,cand=lastRes.cands[viewIdx];
+  const diff=LF3.diffMap(t,cand.render);
+  canvas.width=t.w;canvas.height=t.h;
+  const cx=canvas.getContext("2d"),id=cx.createImageData(t.w,t.h);
+  for(let i=0;i<t.w*t.h;i++){
+    const v=diff[i],p=i*4;
+    id.data[p]=Math.min(255,40+v*1.4);id.data[p+1]=245-v*0.8;id.data[p+2]=235-v*0.8;id.data[p+3]=255;
+  }
+  cx.putImageData(id,0,0);
+}
+function renderCmpFrame(){
+  if(!lastRes)return;
+  const cv=$("cmpCanvas"),cand=lastRes.cands[viewIdx];
+  if(cmpMode==="diff"){drawDiff(cv);$("cmpTag").textContent="DIFF · red = mismatch · "+cand.label;return;}
+  const showSrc=cmpMode==="src"||(cmpMode==="blink"&&blinkFrame===0);
+  drawRaster(cv,showSrc?lastRes.truth:cand.render);
+  $("cmpTag").textContent=(cmpMode==="blink"?"BLINK · ":"")+(showSrc?"SOURCE SNAPSHOT":"VECTOR RENDER · "+cand.label);
+}
+function stopBlink(){if(blinkTimer){clearInterval(blinkTimer);blinkTimer=null;}}
+function setCmpMode(m){
+  cmpMode=m;stopBlink();
+  for(const [id,mode] of [["blinkBtn","blink"],["cmpSrcBtn","src"],["cmpVecBtn","vec"],["cmpDiffBtn","diff"]])
+    $(id).setAttribute("aria-pressed",mode===m?"true":"false");
+  if(m==="blink"){blinkFrame=0;renderCmpFrame();blinkTimer=setInterval(()=>{blinkFrame^=1;renderCmpFrame();},850);}
+  else renderCmpFrame();
+}
+$("blinkBtn").addEventListener("click",()=>setCmpMode("blink"));
+$("cmpSrcBtn").addEventListener("click",()=>setCmpMode("src"));
+$("cmpVecBtn").addEventListener("click",()=>setCmpMode("vec"));
+$("cmpDiffBtn").addEventListener("click",()=>setCmpMode("diff"));
+
+/* ---------- save / copy ---------- */
+$("saveBtn").addEventListener("click",()=>{
+  if(!lastRes)return;
+  const cand=lastRes.cands[viewIdx];
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([cand.svg],{type:"image/svg+xml"}));
+  a.download=lastName+"-apex-"+cand.id.toLowerCase().replace(/[^a-z0-9]/g,"")+".svg";
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+});
+$("copyBtn").addEventListener("click",()=>{
+  if(!lastRes)return;
+  const txt=lastRes.cands[viewIdx].svg;
+  const done=()=>{$("copyBtn").textContent="COPIED";setTimeout(()=>{$("copyBtn").textContent="COPY SVG";},1400);};
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(done,done);
+  }else{
+    const t=document.createElement("textarea");t.value=txt;
+    document.body.appendChild(t);t.select();document.execCommand("copy");t.remove();done();
+  }
+});
+})();
+</script>
+</body>
+</html>

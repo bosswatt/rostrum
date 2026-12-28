@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>LINEFINDER V3.0</title>
+<style>
+:root{
+  --bg:#F5F5F0; --ink:#1A1A1A; --sec:#555555; --meta:#888888;
+  --inset:#E8E8E4; --line:#CCCCCC; --heavy:#1A1A1A;
+  --ok:#1F7A33; --err:#B3261E;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+html{background:var(--bg);}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  color:var(--ink); background:var(--bg);
+  max-width:760px; margin:0 auto; padding:12px 12px 60px;
+}
+header{border-bottom:3px solid var(--heavy); padding:8px 2px 10px; margin-bottom:14px;}
+header h1{font-size:20px; letter-spacing:0.06em;}
+header .tag{color:var(--sec); font-size:13px; margin-top:3px;}
+
+.panel{background:#FFFFFF; border:1px solid var(--line); margin-bottom:14px;}
+.panel .hd{
+  display:flex; justify-content:space-between; align-items:baseline;
+  border-bottom:2px solid var(--heavy); padding:9px 12px;
+  font-size:13px; font-weight:700; letter-spacing:0.08em;
+}
+.panel .hd .r{font-weight:400; color:var(--meta); font-size:12px; letter-spacing:0.03em;}
+.panel .bd{padding:12px;}
+.hidden{display:none !important;}
+
+/* drop zone */
+#zone{
+  border:2px dashed var(--heavy); background:#FFFFFF; cursor:pointer;
+  padding:34px 16px; text-align:center; margin-bottom:14px; outline:none;
+}
+#zone.slim{padding:16px;}
+#zone:focus-visible{outline:3px solid var(--ink); outline-offset:2px;}
+#zone.busy{border-style:solid;}
+#zone.busy #zoneMsg::after{content:""; display:inline-block; width:10px; height:10px;
+  border-radius:50%; background:var(--ink); margin-left:10px; vertical-align:middle;
+  animation:pulse 0.9s ease-in-out infinite;}
+@keyframes pulse{0%,100%{opacity:0.15;}50%{opacity:1;}}
+#zone.err{border-color:var(--err);}
+#zone.err #zoneMsg{color:var(--err);}
+#zoneMsg{font-size:15px; font-weight:700; letter-spacing:0.05em;}
+#zoneHint{font-size:13px; color:var(--sec); margin-top:6px;}
+#demoBtn{margin-top:12px;}
+
+/* buttons — big hit targets, invisible expansion via padding */
+button{
+  font:inherit; font-size:13px; font-weight:700; letter-spacing:0.05em;
+  color:var(--ink); background:var(--inset); border:1px solid var(--heavy);
+  min-height:44px; padding:10px 16px; cursor:pointer;
+}
+button[aria-pressed="true"]{background:var(--ink); color:#FFFFFF;}
+.btnrow{display:flex; flex-wrap:wrap; gap:8px;}
+.seg{display:flex; flex-wrap:wrap; gap:0;}
+.seg button{border-right-width:0; min-width:56px;}
+.seg button:last-child{border-right-width:1px;}
+
+/* controls */
+.ctl{padding:10px 0; border-bottom:1px solid var(--line);}
+.ctl:last-child{border-bottom:none;}
+.ctl .lbl{font-size:12px; font-weight:700; letter-spacing:0.08em; color:var(--sec); margin-bottom:8px;}
+.ctl .lbl .val{color:var(--ink); float:right; font-weight:700;}
+.sliderpad{padding:8px 0;}  /* invisible expanded touch zone */
+input[type=range]{width:100%; height:32px; accent-color:var(--ink); cursor:pointer;}
+
+/* result */
+#svgimg{display:block; width:100%; height:auto; background:#FFFFFF; border:1px solid var(--line);}
+#scoreWrap{background:var(--inset); border:1px solid var(--line); height:22px; margin:10px 0 6px; position:relative;}
+#scoreBar{height:100%; width:0%; background:var(--ok); transition:width 0.5s ease;}
+#scoreNum{position:absolute; right:8px; top:2px; font-size:13px; font-weight:700;}
+#scoreBreak,#svgInfo{font-size:12px; color:var(--sec);}
+#svgInfo{margin-top:8px;}
+#palStrip{display:flex; flex-wrap:wrap; gap:6px; margin-top:10px;}
+.pal{display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--sec);
+  background:var(--inset); border:1px solid var(--line); padding:5px 9px;}
+.sw{display:inline-block; width:14px; height:14px; border:1px solid var(--heavy);}
+
+/* comparator + source canvases */
+canvas{display:block; width:100%; height:auto; image-rendering:pixelated; border:1px solid var(--line); background:#FFF;}
+#cmpTag{font-size:12px; color:var(--sec); margin:8px 0;}
+
+/* stage log */
+.stage{padding:9px 0; border-bottom:1px solid var(--line);}
+.stage:last-child{border-bottom:none;}
+.stage .nm{font-size:12px; font-weight:700; letter-spacing:0.08em;}
+.stage.run .nm::after{content:" …"; color:var(--meta);}
+.stage.done .nm::after{content:" ✓"; color:var(--ok);}
+.stage .info{font-size:13px; color:var(--sec); margin-top:2px;}
+.chips{display:flex; flex-wrap:wrap; gap:6px; margin-top:7px;}
+.chip{font-size:12px; color:var(--sec); background:var(--inset); border:1px solid var(--line); padding:4px 8px;}
+.chip.win{border-color:var(--ok); color:var(--ok); font-weight:700;}
+.chip.rej{opacity:0.55;}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>LINEFINDER V3.0</h1>
+  <div class="tag">any image → flat SVG regions + major colors · full label-map segmentation · self-scored</div>
+</header>
+
+<div id="zone" tabindex="0" role="button" aria-label="Load an image">
+  <div id="zoneMsg">TAP TO LOAD AN IMAGE</div>
+  <div id="zoneHint">or drop / paste one anywhere on the page</div>
+  <button id="demoBtn" type="button">RUN TEST PATTERN</button>
+  <input id="file" type="file" accept="image/*" hidden>
+</div>
+
+<div id="resultPanel" class="panel hidden">
+  <div class="hd">RESULT <span class="r" id="resMeta"></span></div>
+  <div class="bd">
+    <img id="svgimg" alt="vector result">
+    <div id="scoreWrap"><div id="scoreBar"></div><span id="scoreNum"></span></div>
+    <div id="scoreBreak"></div>
+    <div id="svgInfo"></div>
+    <div id="palStrip"></div>
+    <div class="btnrow" style="margin-top:12px;">
+      <button id="saveBtn" type="button">DOWNLOAD SVG</button>
+      <button id="copyBtn" type="button">COPY SVG</button>
+    </div>
+  </div>
+</div>
+
+<div id="cmpPanel" class="panel hidden">
+  <div class="hd">SANITY OVERLAY <span class="r" id="cmpTag2">the painter's glance</span></div>
+  <div class="bd">
+    <canvas id="cmpCanvas" width="96" height="72"></canvas>
+    <div id="cmpTag"></div>
+    <div class="btnrow">
+      <button id="blinkBtn" type="button" aria-pressed="true">BLINK</button>
+      <button id="srcBtn" type="button" aria-pressed="false">SOURCE</button>
+      <button id="vecBtn" type="button" aria-pressed="false">VECTOR</button>
+      <button id="diffBtn" type="button" aria-pressed="false">DIFF</button>
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="hd">CONTROLS <span class="r">changes re-run live</span></div>
+  <div class="bd">
+    <div class="ctl">
+      <div class="lbl">COLORS — palette size k</div>
+      <div class="seg" id="kSeg">
+        <button type="button" data-v="auto" aria-pressed="true">AUTO</button>
+        <button type="button" data-v="4" aria-pressed="false">4</button>
+        <button type="button" data-v="6" aria-pressed="false">6</button>
+        <button type="button" data-v="8" aria-pressed="false">8</button>
+        <button type="button" data-v="10" aria-pressed="false">10</button>
+      </div>
+    </div>
+    <div class="ctl">
+      <div class="lbl">DETAIL — working grid</div>
+      <div class="seg" id="dSeg">
+        <button type="button" data-v="96" aria-pressed="false">COARSE</button>
+        <button type="button" data-v="144" aria-pressed="true">MEDIUM</button>
+        <button type="button" data-v="216" aria-pressed="false">FINE</button>
+      </div>
+    </div>
+    <div class="ctl">
+      <div class="lbl">SPECKLE — min region size <span class="val" id="speckleVal">0.25%</span></div>
+      <div class="sliderpad"><input type="range" id="speckle" min="0.5" max="10" step="0.5" value="2.5"></div>
+    </div>
+    <div class="ctl">
+      <div class="lbl">SMOOTH — simplify tolerance <span class="val" id="smoothVal">1.3 px</span></div>
+      <div class="sliderpad"><input type="range" id="smooth" min="0" max="30" step="1" value="13"></div>
+    </div>
+    <div class="ctl">
+      <div class="btnrow">
+        <button id="snapT" type="button" aria-pressed="true">SNAP 90° ON</button>
+        <button id="outT" type="button" aria-pressed="false">OUTLINES OFF</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="stagePanel" class="panel hidden">
+  <div class="hd">PIPELINE <span class="r"><span id="chkCount">0</span> sanity checks</span></div>
+  <div class="bd" id="stages"></div>
+</div>
+
+<div id="srcPanel" class="panel hidden">
+  <div class="hd">SOURCE <span class="r" id="srcMeta"></span></div>
+  <div class="bd"><canvas id="srcCanvas" width="96" height="72"></canvas></div>
+</div>
+
+<script>
+/*CORE-START*/
+/* =====================================================================
+   LINEFINDER v3 CORE — image → simple SVG regions + major colors.
+
+   v2 post-mortem drove this architecture:
+     v2 = one subject outline + ≤6 greedy "feature" shapes. Anything the
+     greedy pass skipped simply didn't exist (holes), the base fill was
+     the biggest k-means cluster (figure/ground flips on gray-heavy
+     boards), and per-pixel labels went straight to the tracer with no
+     spatial cleanup (staircase fringe).
+
+   v3 = full label-map segmentation:
+     1  downsample            box filter, working raster A
+     2  palette               median-cut seeds + Lloyd, in OKLab
+     3  label cleanup         3×3 mode filter, then absorb sub-threshold
+                              islands into the neighbor with the longest
+                              shared border   ← the stage v2 was missing
+     4  vectorize everything  trace EVERY surviving region, render
+                              back-to-front by area — gaps impossible
+     5  simplify honestly     collinear merge + Douglas-Peucker + snap
+                              near-axis edges to true 90° (no blob smoothing)
+     6  sanity check          kept from v2, repurposed: it no longer
+                              gates shapes one by one, it picks the
+                              palette size k (smallest k within 1.2 pts
+                              of the best score) and reports the match %.
+   ===================================================================== */
+const LF3=(function(){
+"use strict";
+
+/* ---------- raster helpers ---------- */
+function makeRaster(w,h,fill){
+  const r={w,h,data:new Uint8ClampedArray(w*h*4)};
+  if(fill)for(let i=0;i<w*h;i++){const o=i*4;r.data[o]=fill[0];r.data[o+1]=fill[1];r.data[o+2]=fill[2];r.data[o+3]=255;}
+  else for(let i=3;i<w*h*4;i+=4)r.data[i]=255;
+  return r;
+}
+function boxDownscale(src,maxDim){
+  const sc=Math.min(1,maxDim/Math.max(src.w,src.h));
+  const w=Math.max(1,Math.round(src.w*sc)),h=Math.max(1,Math.round(src.h*sc));
+  if(w===src.w&&h===src.h){const r=makeRaster(w,h);r.data.set(src.data);return r;}
+  const r=makeRaster(w,h),d=r.data,sd=src.data;
+  for(let y=0;y<h;y++){
+    const sy0=Math.floor(y*src.h/h),sy1=Math.max(sy0+1,Math.floor((y+1)*src.h/h));
+    for(let x=0;x<w;x++){
+      const sx0=Math.floor(x*src.w/w),sx1=Math.max(sx0+1,Math.floor((x+1)*src.w/w));
+      let cr=0,cg=0,cb=0,n=0;
+      for(let sy=sy0;sy<sy1;sy++){const row=sy*src.w;
+        for(let sx=sx0;sx<sx1;sx++){const o=(row+sx)*4;cr+=sd[o];cg+=sd[o+1];cb+=sd[o+2];n++;}}
+      const o=(y*w+x)*4;d[o]=cr/n;d[o+1]=cg/n;d[o+2]=cb/n;d[o+3]=255;
+    }
+  }
+  return r;
+}
+function hex(c){return "#"+[0,1,2].map(i=>Math.max(0,Math.min(255,Math.round(c[i]))).toString(16).padStart(2,"0")).join("");}
+function darken(c,f){return [c[0]*(1-f),c[1]*(1-f),c[2]*(1-f)];}
+function colDist(a,b){const dr=a[0]-b[0],dg=a[1]-b[1],db=a[2]-b[2];return Math.sqrt(dr*dr+dg*dg+db*db);}
+function r1(v){return Math.round(v*10)/10;}
+
+/* ---------- STAGE: OKLab — cluster where distance means what eyes mean.
+   v2 clustered in RGB: shadows split one green into three clusters and
+   centroid averaging produced the gray-sage mud. Chroma (a,b) is weighted
+   up so shading stays inside a hue instead of splitting it. ---------- */
+const CHROMA_W=1.7;
+function s2l(c){c/=255;return c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4);}
+function rgbToOk(r,g,b){
+  const R=s2l(r),G=s2l(g),B=s2l(b);
+  const l=Math.cbrt(0.4122214708*R+0.5363325363*G+0.0514459929*B);
+  const m=Math.cbrt(0.2119034982*R+0.6806995451*G+0.1073969566*B);
+  const s=Math.cbrt(0.0883024619*R+0.2817188376*G+0.6299787005*B);
+  return [0.2104542553*l+0.7936177850*m-0.0040720468*s,
+          (1.9779984951*l-2.4285922050*m+0.4505937099*s)*CHROMA_W,
+          (0.0259040371*l+0.7827717662*m-0.8086757660*s)*CHROMA_W];
+}
+
+/* ---------- STAGE: palette — median cut seeds + Lloyd, deterministic ---------- */
+function quantize(r,k){
+  const {w,h}=r,d=r.data,n=w*h;
+  const ok=new Float32Array(n*3);
+  for(let i=0;i<n;i++){const o=i*4,v=rgbToOk(d[o],d[o+1],d[o+2]);ok[i*3]=v[0];ok[i*3+1]=v[1];ok[i*3+2]=v[2];}
+  const stride=Math.max(1,Math.floor(n/20000));
+  const idx=[];for(let i=0;i<n;i+=stride)idx.push(i);
+  let boxes=[idx];
+  while(boxes.length<k){
+    let bi=-1,bc=-1,br=-1;
+    for(let b=0;b<boxes.length;b++){
+      if(boxes[b].length<2)continue;
+      for(let c=0;c<3;c++){
+        let mn=1e9,mx=-1e9;
+        for(const i of boxes[b]){const v=ok[i*3+c];if(v<mn)mn=v;if(v>mx)mx=v;}
+        if(mx-mn>br){br=mx-mn;bi=b;bc=c;}
+      }
+    }
+    if(bi<0||br<=1e-6)break;
+    const box=boxes[bi];box.sort((p,q)=>ok[p*3+bc]-ok[q*3+bc]);
+    const mid=box.length>>1;
+    boxes.splice(bi,1,box.slice(0,mid),box.slice(mid));
+  }
+  let centers=boxes.map(b=>{
+    let x=0,y=0,z=0;for(const i of b){x+=ok[i*3];y+=ok[i*3+1];z+=ok[i*3+2];}
+    return [x/b.length,y/b.length,z/b.length];
+  });
+  for(let it=0;it<10;it++){
+    const acc=centers.map(()=>[0,0,0,0]);
+    for(const i of idx){
+      let bi=0,bd=Infinity;
+      for(let c=0;c<centers.length;c++){
+        const dx=ok[i*3]-centers[c][0],dy=ok[i*3+1]-centers[c][1],dz=ok[i*3+2]-centers[c][2];
+        const dist=dx*dx+dy*dy+dz*dz;
+        if(dist<bd){bd=dist;bi=c;}
+      }
+      const a=acc[bi];a[0]+=ok[i*3];a[1]+=ok[i*3+1];a[2]+=ok[i*3+2];a[3]++;
+    }
+    centers=centers.map((c,i)=>acc[i][3]?[acc[i][0]/acc[i][3],acc[i][1]/acc[i][3],acc[i][2]/acc[i][3]]:c);
+  }
+  /* dedupe: forcing k onto an image with fewer real colors leaves
+     phantom edge-blend clusters — merge centers closer than MERGE_EPS
+     (weighted by population) until every survivor is visually distinct */
+  const MERGE_EPS=0.033;
+  {
+    const cnt=new Array(centers.length).fill(0);
+    for(const i of idx){
+      let bi=0,bd=Infinity;
+      for(let c=0;c<centers.length;c++){
+        const dx=ok[i*3]-centers[c][0],dy=ok[i*3+1]-centers[c][1],dz=ok[i*3+2]-centers[c][2];
+        const dist=dx*dx+dy*dy+dz*dz;
+        if(dist<bd){bd=dist;bi=c;}
+      }
+      cnt[bi]++;
+    }
+    let live=centers.map((c,i)=>({c,n:cnt[i]})).filter(e=>e.n>0);
+    for(;;){
+      let pi=-1,pj=-1,pd=Infinity;
+      for(let i=0;i<live.length;i++)for(let j=i+1;j<live.length;j++){
+        const dx=live[i].c[0]-live[j].c[0],dy=live[i].c[1]-live[j].c[1],dz=live[i].c[2]-live[j].c[2];
+        const d=Math.sqrt(dx*dx+dy*dy+dz*dz);
+        if(d<pd){pd=d;pi=i;pj=j;}
+      }
+      if(pd>=MERGE_EPS||pi<0)break;
+      const a=live[pi],b=live[pj],n=a.n+b.n;
+      a.c=[(a.c[0]*a.n+b.c[0]*b.n)/n,(a.c[1]*a.n+b.c[1]*b.n)/n,(a.c[2]*a.n+b.c[2]*b.n)/n];
+      a.n=n;live.splice(pj,1);
+    }
+    centers=live.map(e=>e.c);
+  }
+  const labels=new Int16Array(n);
+  for(let i=0;i<n;i++){
+    let bi=0,bd=Infinity;
+    for(let c=0;c<centers.length;c++){
+      const dx=ok[i*3]-centers[c][0],dy=ok[i*3+1]-centers[c][1],dz=ok[i*3+2]-centers[c][2];
+      const dist=dx*dx+dy*dy+dz*dz;
+      if(dist<bd){bd=dist;bi=c;}
+    }
+    labels[i]=bi;
+  }
+  return {labels,k:centers.length};
+}
+
+/* ---------- STAGE: label cleanup — the stage v2 skipped ----------
+   Pass A: 3×3 majority vote flattens single-pixel fringe (ties keep self).
+   Pass B: connected components; anything under minArea is absorbed into
+   whichever neighboring label it shares the longest border with. Loop
+   until stable — small islands merging can create new small islands. */
+function modeFilter(labels,w,h,passes,kMax){
+  let src=labels;
+  const cnt=new Int32Array(kMax);
+  for(let p=0;p<passes;p++){
+    const out=new Int16Array(w*h);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      cnt.fill(0);
+      for(let dy=-1;dy<=1;dy++){const yy=y+dy;if(yy<0||yy>=h)continue;
+        for(let dx=-1;dx<=1;dx++){const xx=x+dx;if(xx<0||xx>=w)continue;
+          cnt[src[yy*w+xx]]++;}}
+      const self=src[y*w+x];let best=self;
+      for(let c=0;c<kMax;c++)if(cnt[c]>cnt[best])best=c;
+      out[y*w+x]=best;
+    }
+    src=out;
+  }
+  return src;
+}
+function componentsOf(labels,w,h){
+  const comp=new Int32Array(w*h).fill(-1),sizes=[],labOf=[],stack=[];
+  for(let s=0;s<w*h;s++){
+    if(comp[s]>=0)continue;
+    const id=sizes.length,lab=labels[s];let cnt=0;
+    stack.length=0;stack.push(s);comp[s]=id;
+    while(stack.length){
+      const i=stack.pop();cnt++;
+      const x=i%w;
+      if(x>0&&comp[i-1]<0&&labels[i-1]===lab){comp[i-1]=id;stack.push(i-1);}
+      if(x<w-1&&comp[i+1]<0&&labels[i+1]===lab){comp[i+1]=id;stack.push(i+1);}
+      if(i>=w&&comp[i-w]<0&&labels[i-w]===lab){comp[i-w]=id;stack.push(i-w);}
+      if(i<w*(h-1)&&comp[i+w]<0&&labels[i+w]===lab){comp[i+w]=id;stack.push(i+w);}
+    }
+    sizes.push(cnt);labOf.push(lab);
+  }
+  return {comp,sizes,labOf};
+}
+function absorbIslands(labels,w,h,minArea,kMax){
+  let lab=labels,absorbedTotal=0;
+  for(let round=0;round<10;round++){
+    const {comp,sizes,labOf}=componentsOf(lab,w,h);
+    const small=[];
+    for(let i=0;i<sizes.length;i++)if(sizes[i]<minArea)small.push(i);
+    if(!small.length)break;
+    small.sort((a,b)=>sizes[a]-sizes[b]);
+    const next=new Int16Array(lab);
+    const border=new Int32Array(kMax);
+    let absorbed=0;
+    for(const id of small){
+      border.fill(0);let found=false;
+      for(let i=0;i<w*h;i++){
+        if(comp[i]!==id)continue;
+        const x=i%w;
+        if(x>0&&comp[i-1]!==id){border[labOf[comp[i-1]]]++;found=true;}
+        if(x<w-1&&comp[i+1]!==id){border[labOf[comp[i+1]]]++;found=true;}
+        if(i>=w&&comp[i-w]!==id){border[labOf[comp[i-w]]]++;found=true;}
+        if(i<w*(h-1)&&comp[i+w]!==id){border[labOf[comp[i+w]]]++;found=true;}
+      }
+      if(!found)continue;
+      let best=0;for(let c=0;c<kMax;c++)if(border[c]>border[best])best=c;
+      for(let i=0;i<w*h;i++)if(comp[i]===id)next[i]=best;
+      absorbed++;
+    }
+    lab=next;absorbedTotal+=absorbed;
+    if(!absorbed)break;
+  }
+  return {labels:lab,absorbed:absorbedTotal};
+}
+
+/* ---------- STAGE: trace — directed boundary edges stitched into loops
+   (kept from v2, generalized: runs per region on the cleaned map, outer
+   loop only — holes cost nothing because painting is back-to-front). */
+function traceRegion(comp,id,w,h){
+  const edges=[],outMap=new Map();
+  const key=(x,y)=>y*(w+1)+x;
+  const addEdge=(x0,y0,x1,y1)=>{
+    const i=edges.length;edges.push({x0,y0,x1,y1,used:false});
+    const kk=key(x0,y0);if(!outMap.has(kk))outMap.set(kk,[]);outMap.get(kk).push(i);
+  };
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    if(comp[y*w+x]!==id)continue;
+    if(y===0||comp[(y-1)*w+x]!==id)addEdge(x+1,y,x,y);
+    if(y===h-1||comp[(y+1)*w+x]!==id)addEdge(x,y+1,x+1,y+1);
+    if(x===0||comp[y*w+x-1]!==id)addEdge(x,y,x,y+1);
+    if(x===w-1||comp[y*w+x+1]!==id)addEdge(x+1,y+1,x+1,y);
+  }
+  const loops=[];
+  for(const e0 of edges){
+    if(e0.used)continue;
+    const pts=[];let e=e0;
+    while(e&&!e.used){
+      e.used=true;pts.push([e.x0,e.y0]);
+      const dx=e.x1-e.x0,dy=e.y1-e.y0;
+      const prefs=[[dy,-dx],[dx,dy],[-dy,dx]];
+      const outs=outMap.get(key(e.x1,e.y1))||[];
+      let next=null;
+      for(const p of prefs){
+        for(const idx of outs){
+          const ed=edges[idx];
+          if(!ed.used&&ed.x1-ed.x0===p[0]&&ed.y1-ed.y0===p[1]){next=ed;break;}
+        }
+        if(next)break;
+      }
+      e=next;
+    }
+    if(pts.length>=4)loops.push(pts);
+  }
+  if(!loops.length)return null;
+  let best=loops[0],bestA=Math.abs(shoelace(loops[0]));
+  for(const l of loops){const a=Math.abs(shoelace(l));if(a>bestA){best=l;bestA=a;}}
+  return best;
+}
+function shoelace(pts){
+  let a=0;
+  for(let i=0;i<pts.length;i++){
+    const [x0,y0]=pts[i],[x1,y1]=pts[(i+1)%pts.length];
+    a+=x0*y1-x1*y0;
+  }
+  return a/2;
+}
+
+/* ---------- STAGE: simplify — the honest kind ----------
+   Collinear merge, then Douglas-Peucker on the closed loop (split at the
+   two farthest-apart vertices), then 90° snap: edges within ~12° of an
+   axis are relaxed to exactly horizontal / vertical over two passes.
+   Staircases collapse into single straight or diagonal edges; nothing
+   gets rounded into a blob. */
+function collinear(pts){
+  const out=[];const n=pts.length;
+  for(let i=0;i<n;i++){
+    const a=pts[(i-1+n)%n],b=pts[i],c=pts[(i+1)%n];
+    const cross=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+    if(Math.abs(cross)>1e-9)out.push(b);
+  }
+  return out.length>=3?out:pts;
+}
+function rdpOpen(pts,eps){
+  if(pts.length<3)return pts.slice();
+  const [ax,ay]=pts[0],[bx,by]=pts[pts.length-1];
+  const dx=bx-ax,dy=by-ay,len=Math.hypot(dx,dy)||1e-9;
+  let mi=-1,md=-1;
+  for(let i=1;i<pts.length-1;i++){
+    const d=Math.abs((pts[i][0]-ax)*dy-(pts[i][1]-ay)*dx)/len;
+    if(d>md){md=d;mi=i;}
+  }
+  if(md<=eps)return [pts[0],pts[pts.length-1]];
+  const L=rdpOpen(pts.slice(0,mi+1),eps),R=rdpOpen(pts.slice(mi),eps);
+  return L.slice(0,-1).concat(R);
+}
+function rdpClosed(pts,eps){
+  if(pts.length<5||eps<=0)return pts.slice();
+  let i0=0,i1=0,best=-1;
+  for(let i=1;i<pts.length;i++){
+    const d=(pts[i][0]-pts[0][0])**2+(pts[i][1]-pts[0][1])**2;
+    if(d>best){best=d;i1=i;}
+  }
+  best=-1;
+  for(let i=0;i<pts.length;i++){
+    const d=(pts[i][0]-pts[i1][0])**2+(pts[i][1]-pts[i1][1])**2;
+    if(d>best){best=d;i0=i;}
+  }
+  if(i0>i1){const t=i0;i0=i1;i1=t;}
+  const A=pts.slice(i0,i1+1),B=pts.slice(i1).concat(pts.slice(0,i0+1));
+  const sA=rdpOpen(A,eps),sB=rdpOpen(B,eps);
+  return sA.slice(0,-1).concat(sB.slice(0,-1));
+}
+function snap90(pts,tolDeg){
+  const tol=Math.tan(tolDeg*Math.PI/180);
+  const p=pts.map(q=>q.slice());
+  for(let pass=0;pass<2;pass++){
+    const n=p.length;
+    for(let i=0;i<n;i++){
+      const a=p[i],b=p[(i+1)%n];
+      const dx=b[0]-a[0],dy=b[1]-a[1];
+      const adx=Math.abs(dx),ady=Math.abs(dy);
+      if(adx<1e-9&&ady<1e-9)continue;
+      if(ady<=adx*tol){const m=(a[1]+b[1])/2;a[1]=m;b[1]=m;}
+      else if(adx<=ady*tol){const m=(a[0]+b[0])/2;a[0]=m;b[0]=m;}
+    }
+  }
+  return collinear(p);
+}
+function simplifyLoop(pts,eps,snap){
+  let p=collinear(pts);
+  if(eps>0)p=rdpClosed(p,eps);
+  p=collinear(p);
+  if(snap&&p.length>=3)p=snap90(p,12);
+  return p.length>=3?p:pts;
+}
+
+/* ---------- region fill: per-channel MEDIAN of source pixels ----------
+   v2 filled with the cluster centroid — an average of every shadow and
+   highlight in the cluster. Medians keep the board green green. */
+function medianFill(r,comp,id){
+  const d=r.data,hr=new Int32Array(256),hg=new Int32Array(256),hb=new Int32Array(256);
+  let n=0;
+  for(let i=0;i<comp.length;i++){
+    if(comp[i]!==id)continue;
+    const o=i*4;hr[d[o]]++;hg[d[o+1]]++;hb[d[o+2]]++;n++;
+  }
+  if(!n)return [128,128,128];
+  const med=hh=>{let acc=0;for(let v=0;v<256;v++){acc+=hh[v];if(acc*2>=n)return v;}return 128;};
+  return [med(hr),med(hg),med(hb)];
+}
+
+/* circle read: circularity high + bbox fill in the ellipse band → ellipse */
+function maybeEllipse(comp,id,w,h,area,fill){
+  let x0=w,y0=h,x1=0,y1=0,perim=0;
+  for(let i=0;i<comp.length;i++){
+    if(comp[i]!==id)continue;
+    const x=i%w,y=(i/w)|0;
+    if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+    if(x===0||comp[i-1]!==id||x===w-1||comp[i+1]!==id||y===0||comp[i-w]!==id||y===h-1||comp[i+w]!==id)perim++;
+  }
+  const bw=x1-x0+1,bh=y1-y0+1,fillRatio=area/(bw*bh);
+  const circ=perim?4*Math.PI*area/(perim*perim):0;
+  const aspect=Math.max(bw,bh)/Math.max(1,Math.min(bw,bh));
+  if(circ>0.82&&fillRatio>0.68&&fillRatio<0.85&&aspect<1.6)
+    return {type:"ellipse",cx:x0+bw/2,cy:y0+bh/2,rx:bw/2*0.98,ry:bh/2*0.98,fill,area};
+  return null;
+}
+
+/* ---------- STAGE: vectorize the whole map, largest first ---------- */
+function buildShapes(A,labels,w,h,eps,snap){
+  const {comp,sizes}=componentsOf(labels,w,h);
+  const order=sizes.map((s,i)=>i).sort((a,b)=>sizes[b]-sizes[a]);
+  const shapes=[];let verts=0;
+  for(const id of order){
+    const fill=medianFill(A,comp,id);
+    if(shapes.length===0){          /* biggest region = full-bleed base coat */
+      shapes.push({type:"rect",x:0,y:0,w,h,fill,area:sizes[id]});
+      continue;
+    }
+    const ell=maybeEllipse(comp,id,w,h,sizes[id],fill);
+    if(ell){shapes.push(ell);verts+=8;continue;}
+    const loop=traceRegion(comp,id,w,h);
+    if(!loop)continue;
+    const pts=simplifyLoop(loop,eps,snap);
+    shapes.push({type:"poly",pts,fill,area:sizes[id]});
+    verts+=pts.length;
+  }
+  return {shapes,regions:order.length,verts};
+}
+
+/* ---------- SANITY CHECK — v2's best idea, kept ----------
+   Rasterize the shape list, lay it over the source snapshot, score:
+   50% per-pixel color, 30% block structure, 20% salient-feature hits. */
+function fillPolyEO(r,pts,fill){
+  const {w,h}=r,d=r.data,n=pts.length;
+  let y0=h,y1=0;
+  for(const p of pts){if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1];}
+  const yStart=Math.max(0,Math.floor(y0)),yEnd=Math.min(h-1,Math.ceil(y1));
+  const xs=[];
+  for(let y=yStart;y<=yEnd;y++){
+    const yc=y+0.5;xs.length=0;
+    for(let i=0;i<n;i++){
+      const [px,py]=pts[i],[qx,qy]=pts[(i+1)%n];
+      if((py<=yc&&qy>yc)||(qy<=yc&&py>yc))
+        xs.push(px+(yc-py)*(qx-px)/(qy-py));
+    }
+    xs.sort((a,b)=>a-b);
+    for(let i=0;i+1<xs.length;i+=2){
+      const xA=Math.max(0,Math.ceil(xs[i]-0.5)),xB=Math.min(w-1,Math.ceil(xs[i+1]-0.5)-1);
+      for(let x=xA;x<=xB;x++){const o=(y*w+x)*4;d[o]=fill[0];d[o+1]=fill[1];d[o+2]=fill[2];d[o+3]=255;}
+    }
+  }
+}
+function fillEllipse(r,cx,cy,rx,ry,fill){
+  const {w,h}=r,d=r.data;
+  const yA=Math.max(0,Math.floor(cy-ry)),yB=Math.min(h-1,Math.ceil(cy+ry));
+  for(let y=yA;y<=yB;y++){
+    const dy=(y+0.5-cy)/ry;if(Math.abs(dy)>1)continue;
+    const half=rx*Math.sqrt(1-dy*dy);
+    const xA=Math.max(0,Math.ceil(cx-half-0.5)),xB=Math.min(w-1,Math.ceil(cx+half-0.5)-1);
+    for(let x=xA;x<=xB;x++){const o=(y*w+x)*4;d[o]=fill[0];d[o+1]=fill[1];d[o+2]=fill[2];d[o+3]=255;}
+  }
+}
+function rasterizeShapes(shapes,W,H,sw,sh){
+  const r=makeRaster(sw,sh,[128,128,128]),sx=sw/W,sy=sh/H;
+  for(const s of shapes){
+    if(s.type==="poly")fillPolyEO(r,s.pts.map(([x,y])=>[x*sx,y*sy]),s.fill);
+    else if(s.type==="rect")fillPolyEO(r,[[s.x*sx,s.y*sy],[(s.x+s.w)*sx,s.y*sy],[(s.x+s.w)*sx,(s.y+s.h)*sy],[s.x*sx,(s.y+s.h)*sy]],s.fill);
+    else if(s.type==="ellipse")fillEllipse(r,s.cx*sx,s.cy*sy,s.rx*sx,s.ry*sy,s.fill);
+  }
+  return r;
+}
+function blockMeans(r,nAcross){
+  const c=Math.max(2,Math.ceil(Math.max(r.w,r.h)/nAcross));
+  const nx=Math.ceil(r.w/c),ny=Math.ceil(r.h/c);
+  const m=new Float64Array(nx*ny*3),cnt=new Float64Array(nx*ny),d=r.data;
+  for(let y=0;y<r.h;y++){const by=(y/c)|0;
+    for(let x=0;x<r.w;x++){
+      const b=by*nx+((x/c)|0),o=(y*r.w+x)*4;
+      m[b*3]+=d[o];m[b*3+1]+=d[o+1];m[b*3+2]+=d[o+2];cnt[b]++;
+    }}
+  for(let b=0;b<nx*ny;b++)if(cnt[b]){m[b*3]/=cnt[b];m[b*3+1]/=cnt[b];m[b*3+2]/=cnt[b];}
+  return {nx,ny,m};
+}
+function sanityCheck(origSmall,shapes,W,H){
+  const sw=origSmall.w,sh=origSmall.h;
+  const render=rasterizeShapes(shapes,W,H,sw,sh);
+  const a=origSmall.data,b=render.data;
+  let cSum=0;
+  for(let i=0;i<sw*sh;i++){
+    const o=i*4,dr=a[o]-b[o],dg=a[o+1]-b[o+1],db=a[o+2]-b[o+2];
+    cSum+=1-Math.min(1,Math.sqrt(dr*dr+dg*dg+db*db)/300);
+  }
+  const colorScore=cSum/(sw*sh);
+  const BA=blockMeans(origSmall,12),BB=blockMeans(render,12),nb=BA.nx*BA.ny;
+  let oAll=[0,0,0],rAll=[0,0,0];
+  for(let i=0;i<nb;i++)for(let c=0;c<3;c++){oAll[c]+=BA.m[i*3+c]/nb;rAll[c]+=BB.m[i*3+c]/nb;}
+  let sSum=0,salient=0,matched=0;
+  for(let i=0;i<nb;i++){
+    const bo=[BA.m[i*3],BA.m[i*3+1],BA.m[i*3+2]],br=[BB.m[i*3],BB.m[i*3+1],BB.m[i*3+2]];
+    sSum+=1-Math.min(1,colDist(bo,br)/300);
+    if(colDist(bo,oAll)>45){
+      salient++;
+      if(colDist(br,rAll)>28&&colDist(bo,br)<95)matched++;
+    }
+  }
+  const structScore=sSum/nb;
+  const featScore=salient?matched/salient:1;
+  const score=0.5*colorScore+0.3*structScore+0.2*featScore;
+  return {score,colorScore,structScore,featScore,render};
+}
+function diffMap(a,b){
+  const n=a.w*a.h,out=new Uint8Array(n);
+  for(let i=0;i<n;i++){
+    const o=i*4,dr=a.data[o]-b.data[o],dg=a.data[o+1]-b.data[o+1],db=a.data[o+2]-b.data[o+2];
+    out[i]=Math.min(255,Math.sqrt(dr*dr+dg*dg+db*db)|0);
+  }
+  return out;
+}
+
+/* ---------- SVG emit — flat regions back-to-front; optional inked edges ---------- */
+function shapesToSvg(shapes,W,H,outW,outH,scorePct,outlines){
+  const parts=[];
+  parts.push("<"+"?xml version=\"1.0\" encoding=\"UTF-8\"?"+">");
+  parts.push("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""+outW+"\" height=\""+outH+"\" viewBox=\"0 0 "+W+" "+H+"\">");
+  parts.push("<"+"!-- linefinder v3.0 · "+(shapes.length)+" regions · sanity "+scorePct+"% --"+">");
+  const sw=r1(Math.max(0.6,Math.min(W,H)*0.008));
+  parts.push(outlines?"<g stroke-linejoin=\"miter\" stroke-width=\""+sw+"\">":"<g>");
+  for(const s of shapes){
+    const f=hex(s.fill),st=outlines?" stroke=\""+hex(darken(s.fill,0.35))+"\"":"";
+    if(s.type==="rect")
+      parts.push("<rect x=\""+r1(s.x)+"\" y=\""+r1(s.y)+"\" width=\""+r1(s.w)+"\" height=\""+r1(s.h)+"\" fill=\""+f+"\""+st+"/>");
+    else if(s.type==="ellipse")
+      parts.push("<ellipse cx=\""+r1(s.cx)+"\" cy=\""+r1(s.cy)+"\" rx=\""+r1(s.rx)+"\" ry=\""+r1(s.ry)+"\" fill=\""+f+"\""+st+"/>");
+    else
+      parts.push("<path d=\"M"+s.pts.map(p=>r1(p[0])+" "+r1(p[1])).join("L")+"Z\" fill=\""+f+"\""+st+"/>");
+  }
+  parts.push("</g></svg>");
+  return parts.join("\n");
+}
+
+/* ---------- one full segmentation at a given k ---------- */
+function segmentAt(A,k,opts){
+  const {w,h}=A;
+  const q=quantize(A,k);
+  let lab=modeFilter(q.labels,w,h,2,q.k);
+  const minArea=Math.max(12,Math.round(w*h*opts.speckle));
+  const ab=absorbIslands(lab,w,h,minArea,q.k);
+  const built=buildShapes(A,ab.labels,w,h,opts.eps,opts.snap);
+  return {k:q.k,labels:ab.labels,absorbed:ab.absorbed,minArea,...built};
+}
+
+/* =====================================================================
+   PIPELINE
+   ===================================================================== */
+async function process(imageRaster,opts){
+  opts=opts||{};
+  const emit=(type,data)=>{if(opts.onEvent)opts.onEvent(type,data);};
+  const tick=opts.tick||(()=>Promise.resolve());
+  let checks=0;
+
+  if(Math.max(imageRaster.w,imageRaster.h)<32)
+    throw {message:"IMAGE TOO SMALL — need at least 32 px on the long side"};
+
+  const detail=opts.detail||144;          /* working long side, px  */
+  const speckle=(opts.speckle!=null?opts.speckle:0.0025); /* min region, frac of frame */
+  const eps=(opts.eps!=null?opts.eps:1.3);/* Douglas-Peucker px     */
+  const snap=opts.snap!==false;           /* 90° snap               */
+  const outlines=!!opts.outlines;
+  const kMode=opts.k||"auto";
+
+  /* -- 1 LOAD -- */
+  emit("stage",{id:"load",name:"LOAD",info:"box-filter downsample"});
+  const A=boxDownscale(imageRaster,detail);
+  const W=A.w,H=A.h;
+  const origSmall=boxDownscale(imageRaster,96);
+  const chk=shapes=>{checks++;emit("check",{n:checks});return sanityCheck(origSmall,shapes,W,H);};
+  emit("done",{id:"load",info:imageRaster.w+"×"+imageRaster.h+" px → "+W+"×"+H+" working grid"});
+  await tick();
+
+  /* -- 2 PALETTE + REGIONS: full segmentation per k, sanity-picked -- */
+  emit("stage",{id:"seg",name:"SEGMENT",info:"OKLab k-means → mode filter → island absorb"});
+  await tick();
+  const kList=kMode==="auto"?[4,6,8]:[kMode];
+  const runs=[];
+  for(const k of kList){
+    const seg=segmentAt(A,k,{speckle,eps,snap});
+    seg.check=chk(seg.shapes);
+    runs.push(seg);
+    emit("cands",{id:"seg",cands:runs.map(r=>({label:"k="+r.k+" · "+r.regions+" regions",score:r.check.score}))});
+    await tick();
+  }
+  /* knee rule: smallest palette within 1.2 points of the best score —
+     the sanity check as referee, not as greedy gatekeeper */
+  let bestScore=-1;
+  for(const r of runs)if(r.check.score>bestScore)bestScore=r.check.score;
+  let pick=runs[runs.length-1];
+  for(const r of runs)if(r.check.score>=bestScore-0.012){pick=r;break;}
+  emit("cands",{id:"seg",cands:runs.map(r=>({label:"k="+r.k+" · "+r.regions+" regions",score:r.check.score,win:r===pick,rej:r!==pick&&kList.length>1}))});
+  emit("done",{id:"seg",info:"k="+pick.k+" · "+pick.regions+" regions ("+pick.absorbed+" islands absorbed, min "+pick.minArea+" px)"});
+  await tick();
+
+  /* -- 3 GEOMETRY report -- */
+  emit("stage",{id:"geom",name:"VECTORIZE",info:"trace every region, largest first"});
+  emit("done",{id:"geom",info:pick.shapes.length+" shapes · "+pick.verts+" vertices · DP ε "+eps+" px · snap "+(snap?"90° ON":"OFF")});
+  await tick();
+
+  /* -- 4 EMIT -- */
+  const final=pick.check;
+  const scorePct=(final.score*100).toFixed(1);
+  const svg=shapesToSvg(pick.shapes,W,H,imageRaster.w,imageRaster.h,scorePct,outlines);
+  emit("stage",{id:"final",name:"RESULT",info:""});
+  emit("done",{id:"final",info:"sanity "+scorePct+"% after "+checks+" checks · "+pick.shapes.length+" flat regions"});
+  return {
+    svg,shapes:pick.shapes,W,H,outW:imageRaster.w,outH:imageRaster.h,
+    k:pick.k,regions:pick.regions,verts:pick.verts,labels:pick.labels,
+    score:final.score,colorScore:final.colorScore,structScore:final.structScore,featScore:final.featScore,
+    checks,origSmall,render:final.render,diff:diffMap(origSmall,final.render)
+  };
+}
+
+return {process,boxDownscale,sanityCheck,rasterizeShapes,shapesToSvg,segmentAt,
+        makeRaster,hex,diffMap,medianFill,componentsOf};
+})();
+if(typeof globalThis!=="undefined")globalThis.LF3=LF3;
+if(typeof module!=="undefined"&&module.exports)module.exports=LF3;
+/*CORE-END*/
+
+</script>
+
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const zone=$("zone"),zoneMsg=$("zoneMsg"),zoneHint=$("zoneHint"),file=$("file");
+let busy=false,queued=false,lastResult=null,lastRaster=null,lastName="image";
+let blinkTimer=null,cmpMode="blink",blinkFrame=0,debTimer=null;
+
+/* ---------- controls state ---------- */
+const opts={k:"auto",detail:144,speckle:0.0025,eps:1.3,snap:true,outlines:false};
+
+/* ---------- input: one click, or drop, or paste ---------- */
+zone.addEventListener("click",e=>{if(e.target.id!=="demoBtn"&&!busy)file.click();});
+zone.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&!busy){e.preventDefault();file.click();}});
+file.addEventListener("change",()=>{if(file.files[0])handleFile(file.files[0]);file.value="";});
+document.addEventListener("dragover",e=>e.preventDefault());
+document.addEventListener("drop",e=>{e.preventDefault();if(!busy&&e.dataTransfer.files[0])handleFile(e.dataTransfer.files[0]);});
+document.addEventListener("paste",e=>{
+  if(busy)return;
+  for(const it of (e.clipboardData?.items||[]))
+    if(it.type.startsWith("image/")){handleFile(it.getAsFile());break;}
+});
+$("demoBtn").addEventListener("click",e=>{e.stopPropagation();if(!busy){lastName="test-pattern";lastRaster=makeTestRaster();rerun(true);}});
+
+function zoneState(msg,hint,err){
+  zoneMsg.textContent=msg; zone.classList.toggle("err",!!err);
+  if(hint!==undefined)zoneHint.innerHTML=hint;
+}
+
+async function handleFile(f){
+  if(!f)return;
+  if(f.type&&!f.type.startsWith("image/")){zoneState("NOT AN IMAGE FILE","that was "+(f.type||"an unknown type")+" — load a photo or screenshot",true);return;}
+  try{
+    lastRaster=await decode(f);
+    lastName=(f.name||"image").replace(/\.[^.]+$/,"");
+    rerun(true);
+  }catch(err){
+    zoneState("COULD NOT DECODE IMAGE","this browser can't read that format — try PNG or JPG",true);
+  }
+}
+
+/* decode honoring EXIF orientation where supported */
+async function decode(f){
+  let bmp=null;
+  if(window.createImageBitmap){
+    try{bmp=await createImageBitmap(f,{imageOrientation:"from-image"});}
+    catch(e){try{bmp=await createImageBitmap(f);}catch(e2){}}
+  }
+  if(!bmp){
+    bmp=await new Promise((res,rej)=>{
+      const url=URL.createObjectURL(f),img=new Image();
+      img.onload=()=>{URL.revokeObjectURL(url);res(img);};
+      img.onerror=()=>{URL.revokeObjectURL(url);rej(new Error("decode"));};
+      img.src=url;
+    });
+  }
+  const w=bmp.width,h=bmp.height;
+  if(!w||!h)throw new Error("empty");
+  const cap=2000,sc=Math.min(1,cap/Math.max(w,h));
+  const cw=Math.max(1,Math.round(w*sc)),ch=Math.max(1,Math.round(h*sc));
+  const cv=document.createElement("canvas");cv.width=cw;cv.height=ch;
+  const cx=cv.getContext("2d",{willReadFrequently:true});
+  cx.drawImage(bmp,0,0,cw,ch);
+  const id=cx.getImageData(0,0,cw,ch);
+  return {w:cw,h:ch,data:id.data};
+}
+
+/* ---------- stage log ---------- */
+const stageRows=new Map();
+function stageRow(d){
+  let row=stageRows.get(d.id);
+  if(!row){
+    row=document.createElement("div");row.className="stage run";
+    row.innerHTML='<div class="nm"></div><div class="info"></div><div class="chips hidden"></div>';
+    $("stages").appendChild(row);stageRows.set(d.id,row);
+  }
+  row.querySelector(".nm").textContent=d.name||row.querySelector(".nm").textContent;
+  if(d.info!==undefined)row.querySelector(".info").textContent=d.info;
+  return row;
+}
+function onEvent(type,d){
+  if(type==="stage"){stageRow(d);}
+  else if(type==="done"){
+    const row=stageRow(d);row.classList.remove("run");row.classList.add("done");
+    if(d.info!==undefined)row.querySelector(".info").textContent=d.info;
+  }
+  else if(type==="cands"){
+    const row=stageRow(d),box=row.querySelector(".chips");
+    box.classList.remove("hidden");box.innerHTML="";
+    for(const c of d.cands){
+      const el=document.createElement("span");
+      el.className="chip"+(c.win?" win":"")+(c.rej?" rej":"");
+      el.textContent=c.label+(c.score!=null?" · "+c.score.toFixed(3):"");
+      box.appendChild(el);
+    }
+  }
+  else if(type==="check"){$("chkCount").textContent=d.n;}
+}
+
+/* ---------- run pipeline (fresh load or control change) ---------- */
+async function rerun(fresh){
+  if(!lastRaster)return;
+  if(busy){queued=true;return;}
+  busy=true;queued=false;
+  zone.classList.add("busy","slim");zone.classList.remove("err");
+  zoneState("WORKING…","load another when done");
+  stageRows.clear();$("stages").innerHTML="";$("chkCount").textContent="0";
+  stopBlink();
+  $("stagePanel").classList.remove("hidden");
+  if(fresh){$("resultPanel").classList.add("hidden");$("cmpPanel").classList.add("hidden");$("srcPanel").classList.add("hidden");}
+  try{
+    const res=await LF3.process(lastRaster,Object.assign({onEvent,tick:()=>new Promise(r=>setTimeout(r,12))},opts));
+    lastResult=res;
+    showResult(res,lastRaster);
+    zoneState("TAP TO LOAD ANOTHER IMAGE","or adjust the controls below — the run repeats live");
+  }catch(err){
+    zoneState(err&&err.message?err.message:"PROCESSING FAILED","try another image");
+    zone.classList.add("err");
+  }
+  zone.classList.remove("busy");busy=false;
+  if(queued)rerun(false);
+}
+
+/* ---------- result + comparator ---------- */
+function showResult(res,raster){
+  const blob=new Blob([res.svg],{type:"image/svg+xml"});
+  const url=URL.createObjectURL(blob);
+  const img=$("svgimg");
+  if(img.dataset.url)URL.revokeObjectURL(img.dataset.url);
+  img.src=url;img.dataset.url=url;
+  $("resMeta").textContent=res.outW+"×"+res.outH+" px";
+  $("svgInfo").textContent=res.regions+" regions · "+res.verts+" vertices · k="+res.k+" · "+(blob.size/1024).toFixed(1)+" KB";
+  const pct=res.score*100;
+  $("scoreNum").textContent=pct.toFixed(1)+"%";
+  $("scoreBar").style.width="0%";requestAnimationFrame(()=>{$("scoreBar").style.width=Math.max(2,pct)+"%";});
+  $("scoreBreak").textContent="color "+(res.colorScore*100).toFixed(0)+"% · structure "+(res.structScore*100).toFixed(0)+"% · major features "+(res.featScore*100).toFixed(0)+"%";
+
+  /* palette strip: aggregate shape fills by area */
+  const agg=new Map(),total=res.W*res.H;
+  for(const s of res.shapes){
+    const hx=LF3.hex(s.fill);
+    agg.set(hx,(agg.get(hx)||0)+(s.area||0));
+  }
+  const pal=[...agg.entries()].sort((a,b)=>b[1]-a[1]).slice(0,8);
+  const strip=$("palStrip");strip.innerHTML="";
+  for(const [hx,a] of pal){
+    const el=document.createElement("span");el.className="pal";
+    el.innerHTML='<span class="sw" style="background:'+hx+'"></span>'+hx+' · '+Math.round(100*a/total)+'%';
+    strip.appendChild(el);
+  }
+  $("resultPanel").classList.remove("hidden");
+
+  /* source panel */
+  drawRaster($("srcCanvas"),LF3.boxDownscale(raster,480));
+  $("srcMeta").textContent=res.outW+"×"+res.outH+" px";
+  $("srcPanel").classList.remove("hidden");
+
+  /* comparator */
+  $("cmpPanel").classList.remove("hidden");
+  setCmpMode(matchMedia("(prefers-reduced-motion: reduce)").matches?"src":"blink");
+}
+
+function drawRaster(canvas,r){
+  canvas.width=r.w;canvas.height=r.h;
+  const cx=canvas.getContext("2d");
+  cx.putImageData(new ImageData(new Uint8ClampedArray(r.data),r.w,r.h),0,0);
+}
+function drawDiff(canvas,res){
+  const {origSmall:o,diff}=res;
+  canvas.width=o.w;canvas.height=o.h;
+  const cx=canvas.getContext("2d"),id=cx.createImageData(o.w,o.h);
+  for(let i=0;i<o.w*o.h;i++){
+    const v=diff[i],p=i*4;
+    id.data[p]=Math.min(255,40+v*1.4);id.data[p+1]=245-v*0.8;id.data[p+2]=235-v*0.8;id.data[p+3]=255;
+  }
+  cx.putImageData(id,0,0);
+}
+function renderCmpFrame(){
+  if(!lastResult)return;
+  const cv=$("cmpCanvas");
+  if(cmpMode==="diff"){drawDiff(cv,lastResult);$("cmpTag").textContent="DIFF · red = mismatch";return;}
+  const showSrc=cmpMode==="src"||(cmpMode==="blink"&&blinkFrame===0);
+  drawRaster(cv,showSrc?lastResult.origSmall:lastResult.render);
+  $("cmpTag").textContent=(cmpMode==="blink"?"BLINK · ":"")+(showSrc?"SOURCE SNAPSHOT":"VECTOR RENDER");
+}
+function stopBlink(){if(blinkTimer){clearInterval(blinkTimer);blinkTimer=null;}}
+function setCmpMode(m){
+  cmpMode=m;stopBlink();
+  for(const [id,mode] of [["blinkBtn","blink"],["srcBtn","src"],["vecBtn","vec"],["diffBtn","diff"]])
+    $(id).setAttribute("aria-pressed",mode===m?"true":"false");
+  if(m==="blink"){blinkFrame=0;renderCmpFrame();blinkTimer=setInterval(()=>{blinkFrame^=1;renderCmpFrame();},850);}
+  else renderCmpFrame();
+}
+$("blinkBtn").addEventListener("click",()=>setCmpMode("blink"));
+$("srcBtn").addEventListener("click",()=>setCmpMode("src"));
+$("vecBtn").addEventListener("click",()=>setCmpMode("vec"));
+$("diffBtn").addEventListener("click",()=>setCmpMode("diff"));
+
+/* ---------- controls wiring: any change re-runs on the stored raster ---------- */
+function debouncedRerun(){clearTimeout(debTimer);debTimer=setTimeout(()=>rerun(false),180);}
+function segWire(groupId,attr,cast){
+  const g=$(groupId);
+  g.addEventListener("click",e=>{
+    const b=e.target.closest("button");if(!b)return;
+    for(const x of g.querySelectorAll("button"))x.setAttribute("aria-pressed",x===b?"true":"false");
+    opts[attr]=cast(b.dataset.v);
+    debouncedRerun();
+  });
+}
+segWire("kSeg","k",v=>v==="auto"?"auto":+v);
+segWire("dSeg","detail",v=>+v);
+$("speckle").addEventListener("input",e=>{
+  opts.speckle=+e.target.value/1000;
+  $("speckleVal").textContent=(+e.target.value/10).toFixed(2)+"%";
+  debouncedRerun();
+});
+$("smooth").addEventListener("input",e=>{
+  opts.eps=+e.target.value/10;
+  $("smoothVal").textContent=(+e.target.value/10).toFixed(1)+" px";
+  debouncedRerun();
+});
+$("snapT").addEventListener("click",()=>{
+  opts.snap=!opts.snap;$("snapT").setAttribute("aria-pressed",opts.snap?"true":"false");
+  $("snapT").textContent=opts.snap?"SNAP 90° ON":"SNAP 90° OFF";
+  debouncedRerun();
+});
+$("outT").addEventListener("click",()=>{
+  opts.outlines=!opts.outlines;$("outT").setAttribute("aria-pressed",opts.outlines?"true":"false");
+  $("outT").textContent=opts.outlines?"OUTLINES ON":"OUTLINES OFF";
+  debouncedRerun();
+});
+
+/* ---------- save / copy ---------- */
+$("saveBtn").addEventListener("click",()=>{
+  if(!lastResult)return;
+  const blob=new Blob([lastResult.svg],{type:"image/svg+xml"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download=lastName+"-lf3.svg";
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+});
+$("copyBtn").addEventListener("click",async()=>{
+  if(!lastResult)return;
+  try{await navigator.clipboard.writeText(lastResult.svg);$("copyBtn").textContent="COPIED";}
+  catch(e){$("copyBtn").textContent="COPY FAILED";}
+  setTimeout(()=>{$("copyBtn").textContent="COPY SVG";},1400);
+});
+
+/* ---------- built-in test pattern: a fake DIN-rail device ---------- */
+function makeTestRaster(){
+  const w=560,h=400,cv=document.createElement("canvas");cv.width=w;cv.height=h;
+  const cx=cv.getContext("2d");
+  cx.fillStyle="#FAFAF8";cx.fillRect(0,0,w,h);
+  cx.fillStyle="#C6C8CC";cx.fillRect(90,50,380,300);
+  cx.fillStyle="#FAFAF8";cx.fillRect(250,50,90,26);
+  cx.fillStyle="#23262C";cx.fillRect(120,90,130,84);
+  cx.fillStyle="#2858C8";cx.beginPath();cx.arc(380,130,34,0,7);cx.fill();
+  cx.fillStyle="#E26E1E";
+  for(let i=0;i<6;i++)cx.fillRect(112+i*58,272,46,58);
+  cx.fillStyle="#5A5D63";cx.font="12px sans-serif";
+  cx.fillText("LINEFINDER TEST DEVICE LF-3",120,206);
+  const id=cx.getImageData(0,0,w,h);
+  return {w,h,data:id.data};
+}
+
+})();
+
+</script>
+</body>
+</html>

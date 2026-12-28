@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQUINT — image to SVG abstraction</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{
+  background:#F5F5F0;color:#1A1A1A;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  max-width:640px;margin:0 auto;padding:12px 12px 32px;
+}
+header{
+  display:flex;justify-content:space-between;align-items:baseline;
+  border-bottom:3px solid #1A1A1A;padding-bottom:8px;margin-bottom:12px;
+}
+h1{font-size:22px;letter-spacing:2px}
+.tag{font-size:11px;color:#888;text-align:right;line-height:1.4}
+
+.panel{border:1px solid #CCC;margin-bottom:10px}
+.ph{
+  font-size:11px;letter-spacing:1.5px;color:#555;
+  padding:6px 10px;border-bottom:1px solid #CCC;background:#F5F5F0;
+  display:flex;justify-content:space-between;align-items:center;
+}
+.stage{position:relative;min-height:100px;background:#E8E8E4;
+  display:flex;align-items:center;justify-content:center}
+canvas{display:block;width:100%;height:auto;image-rendering:pixelated}
+#source-img{display:block;width:100%;height:auto}
+
+#drop{
+  padding:28px 20px;cursor:pointer;text-align:center;
+  border:2px dashed #1A1A1A;margin:10px;
+  font-size:15px;line-height:1.6;color:#555;
+}
+#drop b{color:#1A1A1A;font-size:17px;letter-spacing:1px}
+#drop.over{background:#F5F5F0}
+
+#readout{
+  display:flex;justify-content:space-between;padding:7px 10px;
+  font-size:13px;font-variant-numeric:tabular-nums;background:#F5F5F0;
+  border-top:1px solid #CCC;
+}
+#readout b{font-size:15px}
+
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+
+button{
+  font:inherit;font-size:14px;letter-spacing:1px;
+  min-height:50px;border:1px solid #1A1A1A;background:#F5F5F0;color:#1A1A1A;cursor:pointer;
+}
+button:active{background:#1A1A1A;color:#F5F5F0}
+button:disabled{border-color:#CCC;color:#888;cursor:default}
+button.pri{background:#1A1A1A;color:#F5F5F0;border-width:2px}
+button.pri:disabled{background:#CCC;border-color:#CCC;color:#F5F5F0}
+
+footer{font-size:11px;color:#888;line-height:1.6;margin-top:6px}
+#file{display:none}
+#src-panel{display:none}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>SQUINT</h1>
+  <div class="tag">IMAGE &rarr; SVG<br>adaptive KD-split</div>
+</header>
+
+<section class="panel">
+  <div class="ph"><span>ABSTRACTION</span><span id="status">LOAD AN IMAGE</span></div>
+  <div class="stage" id="main-stage">
+    <div id="drop"><span><b>TAP TO LOAD IMAGE</b><br>or drop / paste<br>JPEG &middot; PNG &middot; WEBP &middot; GIF &middot; BMP</span></div>
+    <canvas id="cv" style="display:none"></canvas>
+  </div>
+  <div id="readout">
+    <span>CELLS <b id="r-cells">&mdash;</b></span>
+    <span>COLORS <b id="r-pal">&mdash;</b></span>
+    <span>SVG <b id="r-bytes">&mdash;</b></span>
+  </div>
+</section>
+
+<div class="controls">
+  <button id="btn-dl" class="pri" disabled>DOWNLOAD SVG</button>
+  <button id="btn-copy" disabled>COPY SVG</button>
+  <button id="btn-src" disabled>SHOW SOURCE</button>
+  <button id="btn-new">NEW IMAGE</button>
+</div>
+
+<section class="panel" id="src-panel">
+  <div class="ph"><span>SOURCE</span><span id="src-dim"></span></div>
+  <img id="source-img" alt="source">
+</section>
+
+<footer>
+  Recursively bisects the image along whichever axis and position
+  has the steepest color change. Priority queue always splits the
+  cell with the most remaining information (variance &times; area),
+  so rectangle density follows image detail. Each leaf = one flat-color
+  path. No overlap, no alpha, no contour tracing, no libraries.
+  Everything runs on-device. 32 cells &middot; 32-color palette.
+</footer>
+
+<input type="file" id="file" accept="image/*">
+
+<script>
+/* SQUINT v4 — variance-driven adaptive rectangle splitting.
+   Fixed 32-cell budget, 32-color quantized palette.
+   SVG output uses <path> elements grouped by fill color
+   with shape-rendering="crispEdges" to eliminate anti-alias seams.
+   Zero dependencies. Browser + Node. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.SQUINT = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var BUDGET = 32;
+  var MIN_CELL = 2;
+
+  function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+  function abstract(img) {
+    var w = img.w, h = img.h, n = w * h;
+
+    // ---- unpack to flat RGB float array, alpha-composite over white ----
+    var chan = img.data.length >= n * 4 ? 4 : 3;
+    var R = new Float32Array(n), G = new Float32Array(n), B = new Float32Array(n);
+    for (var p = 0; p < n; p++) {
+      var r = img.data[p * chan], g = img.data[p * chan + 1], b = img.data[p * chan + 2];
+      if (chan === 4) {
+        var a = img.data[p * chan + 3] / 255;
+        r = r * a + 255 * (1 - a);
+        g = g * a + 255 * (1 - a);
+        b = b * a + 255 * (1 - a);
+      }
+      R[p] = r; G[p] = g; B[p] = b;
+    }
+
+    // ---- cell statistics ----
+    function cellStats(x0, y0, cw, ch) {
+      var sr = 0, sg = 0, sb = 0;
+      var sr2 = 0, sg2 = 0, sb2 = 0;
+      var cnt = 0;
+      for (var y = y0; y < y0 + ch; y++) {
+        for (var x = x0; x < x0 + cw; x++) {
+          var i = y * w + x;
+          sr += R[i]; sg += G[i]; sb += B[i];
+          sr2 += R[i] * R[i]; sg2 += G[i] * G[i]; sb2 += B[i] * B[i];
+          cnt++;
+        }
+      }
+      if (cnt === 0) return { mr: 128, mg: 128, mb: 128, variance: 0, area: 0 };
+      var mr = sr / cnt, mg = sg / cnt, mb = sb / cnt;
+      var vr = sr2 / cnt - mr * mr;
+      var vg = sg2 / cnt - mg * mg;
+      var vb = sb2 / cnt - mb * mb;
+      return { mr: mr, mg: mg, mb: mb, variance: vr + vg + vb, area: cnt };
+    }
+
+    // ---- find best split axis + position for a cell ----
+    function findBestSplit(x0, y0, cw, ch) {
+      var bestScore = -1, bestAxis = 0, bestPos = 0;
+
+      if (ch >= MIN_CELL * 2) {
+        var maxCandY = Math.min(ch - MIN_CELL, 24);
+        var stepY = Math.max(1, Math.floor((ch - MIN_CELL) / maxCandY));
+        for (var sy = MIN_CELL; sy <= ch - MIN_CELL; sy += stepY) {
+          var score = splitScore(x0, y0, cw, ch, 1, sy);
+          if (score > bestScore) { bestScore = score; bestAxis = 1; bestPos = sy; }
+        }
+      }
+
+      if (cw >= MIN_CELL * 2) {
+        var maxCandX = Math.min(cw - MIN_CELL, 24);
+        var stepX = Math.max(1, Math.floor((cw - MIN_CELL) / maxCandX));
+        for (var sx = MIN_CELL; sx <= cw - MIN_CELL; sx += stepX) {
+          var score2 = splitScore(x0, y0, cw, ch, 0, sx);
+          if (score2 > bestScore) { bestScore = score2; bestAxis = 0; bestPos = sx; }
+        }
+      }
+
+      return { axis: bestAxis, pos: bestPos, score: bestScore };
+    }
+
+    // between-class variance for a single candidate split
+    function splitScore(x0, y0, cw, ch, axis, pos) {
+      var sr1 = 0, sg1 = 0, sb1 = 0, n1 = 0;
+      var sr2 = 0, sg2 = 0, sb2 = 0, n2 = 0;
+
+      if (axis === 0) {
+        for (var y = y0; y < y0 + ch; y++) {
+          for (var x = x0; x < x0 + pos; x++) {
+            var i = y * w + x;
+            sr1 += R[i]; sg1 += G[i]; sb1 += B[i]; n1++;
+          }
+          for (x = x0 + pos; x < x0 + cw; x++) {
+            i = y * w + x;
+            sr2 += R[i]; sg2 += G[i]; sb2 += B[i]; n2++;
+          }
+        }
+      } else {
+        for (y = y0; y < y0 + pos; y++) {
+          for (x = x0; x < x0 + cw; x++) {
+            i = y * w + x;
+            sr1 += R[i]; sg1 += G[i]; sb1 += B[i]; n1++;
+          }
+        }
+        for (y = y0 + pos; y < y0 + ch; y++) {
+          for (x = x0; x < x0 + cw; x++) {
+            i = y * w + x;
+            sr2 += R[i]; sg2 += G[i]; sb2 += B[i]; n2++;
+          }
+        }
+      }
+
+      if (n1 === 0 || n2 === 0) return 0;
+      var mr1 = sr1 / n1, mg1 = sg1 / n1, mb1 = sb1 / n1;
+      var mr2 = sr2 / n2, mg2 = sg2 / n2, mb2 = sb2 / n2;
+      var dr = mr1 - mr2, dg = mg1 - mg2, db = mb1 - mb2;
+      return (n1 * n2 / (n1 + n2)) * (dr * dr + dg * dg + db * db);
+    }
+
+    // ---- priority-queue splitting ----
+    function makeCell(x0, y0, cw, ch) {
+      var s = cellStats(x0, y0, cw, ch);
+      return {
+        x: x0, y: y0, w: cw, h: ch,
+        mr: s.mr, mg: s.mg, mb: s.mb,
+        variance: s.variance, area: s.area,
+        priority: s.variance * s.area
+      };
+    }
+
+    var cells = [];
+    var root = makeCell(0, 0, w, h);
+    cells.push(root);
+
+    while (cells.length < BUDGET) {
+      var bestIdx = 0, bestPri = cells[0].priority;
+      for (var ci = 1; ci < cells.length; ci++) {
+        if (cells[ci].priority > bestPri) { bestPri = cells[ci].priority; bestIdx = ci; }
+      }
+
+      var cell = cells[bestIdx];
+
+      if (cell.w < MIN_CELL * 2 && cell.h < MIN_CELL * 2) {
+        cell.priority = -1;
+        var anyLeft = false;
+        for (ci = 0; ci < cells.length; ci++) {
+          if (cells[ci].priority > 0) { anyLeft = true; break; }
+        }
+        if (!anyLeft) break;
+        continue;
+      }
+
+      if (bestPri <= 0) break;
+
+      var split = findBestSplit(cell.x, cell.y, cell.w, cell.h);
+      if (split.score <= 0) { cell.priority = -1; continue; }
+
+      var childA, childB;
+      if (split.axis === 0) {
+        childA = makeCell(cell.x, cell.y, split.pos, cell.h);
+        childB = makeCell(cell.x + split.pos, cell.y, cell.w - split.pos, cell.h);
+      } else {
+        childA = makeCell(cell.x, cell.y, cell.w, split.pos);
+        childB = makeCell(cell.x, cell.y + split.pos, cell.w, cell.h - split.pos);
+      }
+
+      cells[bestIdx] = childA;
+      cells.push(childB);
+    }
+
+    // ---- color helpers ----
+    function hex2(v) {
+      var s = clamp(Math.round(v), 0, 255).toString(16);
+      return s.length < 2 ? '0' + s : s;
+    }
+    function colHex(r, g, b) {
+      var hr = Math.round(r), hg = Math.round(g), hb = Math.round(b);
+      // try short #RGB form
+      var qr = Math.round(hr / 17), qg = Math.round(hg / 17), qb = Math.round(hb / 17);
+      if (Math.abs(qr * 17 - hr) <= 8 &&
+          Math.abs(qg * 17 - hg) <= 8 &&
+          Math.abs(qb * 17 - hb) <= 8) {
+        return '#' + qr.toString(16) + qg.toString(16) + qb.toString(16);
+      }
+      return '#' + hex2(hr) + hex2(hg) + hex2(hb);
+    }
+
+    // ---- emit compact SVG: paths grouped by fill color ----
+    // sort cells top-left to bottom-right for deterministic output
+    cells.sort(function (a, b) { return (a.y - b.y) || (a.x - b.x); });
+
+    // group cells by fill color
+    var groups = {};
+    var groupOrder = [];
+    for (var fi = 0; fi < cells.length; fi++) {
+      var col = colHex(cells[fi].mr, cells[fi].mg, cells[fi].mb);
+      cells[fi]._fill = col;
+      if (!groups[col]) { groups[col] = []; groupOrder.push(col); }
+      groups[col].push(cells[fi]);
+    }
+
+    // build SVG — each color group becomes one <path>
+    var parts = [];
+    parts.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + w + ' ' + h + '" shape-rendering="crispEdges">');
+    for (var gi = 0; gi < groupOrder.length; gi++) {
+      var gCol = groupOrder[gi];
+      var gCells = groups[gCol];
+      var d = '';
+      for (var ri = 0; ri < gCells.length; ri++) {
+        var c = gCells[ri];
+        // M x,y h w v h h -w z  (rect as closed subpath)
+        d += 'M' + c.x + ',' + c.y + 'h' + c.w + 'v' + c.h + 'h-' + c.w + 'z';
+      }
+      parts.push('<path d="' + d + '" fill="' + gCol + '"/>');
+    }
+    parts.push('</svg>');
+    var svgText = parts.join('');
+
+    // collect unique palette
+    var palette = [];
+    for (gi = 0; gi < groupOrder.length; gi++) {
+      var gc = groupOrder[gi];
+      var sample = groups[gc][0];
+      palette.push([Math.round(sample.mr), Math.round(sample.mg), Math.round(sample.mb)]);
+    }
+
+    return {
+      svg: svgText,
+      cells: cells,       // full cell array for canvas rendering
+      palette: palette,
+      w: w,
+      h: h
+    };
+  }
+
+  return { abstract: abstract };
+});
+
+</script>
+<script>
+(function(){
+  'use strict';
+  var FIT=112;
+  var $=function(id){return document.getElementById(id)};
+  var cv=$('cv'),ctx,dropEl=$('drop'),statusEl=$('status');
+  var rCells=$('r-cells'),rPal=$('r-pal'),rBytes=$('r-bytes');
+  var btnDl=$('btn-dl'),btnCopy=$('btn-copy'),btnSrc=$('btn-src'),btnNew=$('btn-new');
+  var fileEl=$('file'),srcPanel=$('src-panel'),srcImg=$('source-img'),srcDim=$('src-dim');
+
+  var state={imgData:null,svgText:'',srcShown:false,srcUrl:null};
+
+  function fmtB(b){return b<1024?b+' B':(b/1024).toFixed(1)+' KB'}
+
+  /* ---- 32-color median-cut quantizer ---- */
+  function quantize32(data, w, h){
+    var n=w*h, NUM=32;
+    var all=new Array(n);
+    for(var i=0;i<n;i++) all[i]=[data[i*4],data[i*4+1],data[i*4+2]];
+
+    var buckets=[all];
+    while(buckets.length<NUM){
+      var bi=-1,bestR=-1,bestCh=0;
+      for(var k=0;k<buckets.length;k++){
+        if(buckets[k].length<=1) continue;
+        for(var ch=0;ch<3;ch++){
+          var lo=255,hi=0;
+          for(var j=0;j<buckets[k].length;j++){
+            var v=buckets[k][j][ch];
+            if(v<lo) lo=v; if(v>hi) hi=v;
+          }
+          if(hi-lo>bestR){bestR=hi-lo;bi=k;bestCh=ch;}
+        }
+      }
+      if(bi<0||bestR<=0) break;
+      var bk=buckets[bi];
+      bk.sort(function(a,b){return a[bestCh]-b[bestCh]});
+      var mid=bk.length>>1;
+      buckets[bi]=bk.slice(0,mid);
+      buckets.push(bk.slice(mid));
+    }
+
+    var pal=new Array(buckets.length);
+    for(k=0;k<buckets.length;k++){
+      var sr=0,sg=0,sb=0,bk2=buckets[k];
+      for(j=0;j<bk2.length;j++){sr+=bk2[j][0];sg+=bk2[j][1];sb+=bk2[j][2];}
+      pal[k]=[Math.round(sr/bk2.length),Math.round(sg/bk2.length),Math.round(sb/bk2.length)];
+    }
+
+    var out=new Uint8ClampedArray(n*4);
+    for(i=0;i<n;i++){
+      var r=data[i*4],g=data[i*4+1],b=data[i*4+2];
+      var best=Infinity,bp=0;
+      for(var p=0;p<pal.length;p++){
+        var dr=r-pal[p][0],dg=g-pal[p][1],db=b-pal[p][2];
+        var d2=dr*dr+dg*dg+db*db;
+        if(d2<best){best=d2;bp=p;}
+      }
+      out[i*4]=pal[bp][0]; out[i*4+1]=pal[bp][1];
+      out[i*4+2]=pal[bp][2]; out[i*4+3]=255;
+    }
+    return out;
+  }
+
+  function loadFile(file){
+    if(!file)return;
+    statusEl.textContent='DECODING\u2026';
+    if(state.srcUrl)URL.revokeObjectURL(state.srcUrl);
+    state.srcUrl=URL.createObjectURL(file);
+    var im=new Image();
+    im.onload=function(){
+      var s=Math.min(1,FIT/Math.max(im.naturalWidth,im.naturalHeight));
+      var w=Math.max(8,Math.round(im.naturalWidth*s));
+      var h=Math.max(8,Math.round(im.naturalHeight*s));
+      var tmp=document.createElement('canvas');tmp.width=w;tmp.height=h;
+      var tc=tmp.getContext('2d',{willReadFrequently:true});
+      tc.drawImage(im,0,0,w,h);
+      var raw=tc.getImageData(0,0,w,h).data;
+      state.imgData={w:w,h:h,data:quantize32(raw,w,h)};
+      srcImg.src=state.srcUrl;
+      srcDim.textContent=im.naturalWidth+'\u00D7'+im.naturalHeight+' \u2192 '+w+'\u00D7'+h;
+      run();
+    };
+    im.onerror=function(){statusEl.textContent='CANNOT DECODE'};
+    im.src=state.srcUrl;
+  }
+
+  function run(){
+    if(!state.imgData)return;
+    statusEl.textContent='SPLITTING\u2026';
+    dropEl.style.display='none';
+    cv.style.display='block';
+
+    requestAnimationFrame(function(){setTimeout(function(){
+      var t0=performance.now();
+      var r=SQUINT.abstract(state.imgData);
+      var ms=Math.round(performance.now()-t0);
+
+      state.svgText=r.svg;
+      var bytes=new Blob([r.svg]).size;
+
+      // draw cells directly onto canvas — no regex parsing needed
+      var scale=Math.max(1,Math.min(4,Math.floor(560/Math.max(r.w,r.h))));
+      cv.width=r.w*scale;cv.height=r.h*scale;
+      ctx=cv.getContext('2d');
+      for(var i=0;i<r.cells.length;i++){
+        var c=r.cells[i];
+        ctx.fillStyle=c._fill;
+        ctx.fillRect(c.x*scale,c.y*scale,c.w*scale,c.h*scale);
+      }
+
+      rCells.textContent=r.cells.length;
+      rPal.textContent=r.palette.length;
+      rBytes.textContent=fmtB(bytes);
+      statusEl.textContent=r.cells.length+' cells \u00B7 '+fmtB(bytes)+' \u00B7 '+ms+'ms';
+
+      btnDl.disabled=false;btnCopy.disabled=false;btnSrc.disabled=false;
+    },20)});
+  }
+
+  btnDl.addEventListener('click',function(){
+    var a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([state.svgText],{type:'image/svg+xml'}));
+    a.download='squint.svg';a.click();
+    setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
+  });
+  btnCopy.addEventListener('click',function(){
+    var done=function(){btnCopy.textContent='COPIED';setTimeout(function(){btnCopy.textContent='COPY SVG'},1200)};
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(state.svgText).then(done,done);
+    }else{
+      var t=document.createElement('textarea');t.value=state.svgText;
+      document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();done();
+    }
+  });
+  btnSrc.addEventListener('click',function(){
+    state.srcShown=!state.srcShown;
+    srcPanel.style.display=state.srcShown?'':'none';
+    btnSrc.textContent=state.srcShown?'HIDE SOURCE':'SHOW SOURCE';
+  });
+  btnNew.addEventListener('click',function(){fileEl.click()});
+  dropEl.addEventListener('click',function(){fileEl.click()});
+  fileEl.addEventListener('change',function(){loadFile(fileEl.files[0]);fileEl.value=''});
+
+  ['dragover','dragenter'].forEach(function(ev){
+    document.addEventListener(ev,function(e){e.preventDefault();dropEl.classList.add('over')});
+  });
+  ['dragleave','drop'].forEach(function(ev){
+    document.addEventListener(ev,function(e){e.preventDefault();dropEl.classList.remove('over')});
+  });
+  document.addEventListener('drop',function(e){
+    if(e.dataTransfer.files&&e.dataTransfer.files.length)loadFile(e.dataTransfer.files[0]);
+  });
+  document.addEventListener('paste',function(e){
+    var items=e.clipboardData&&e.clipboardData.items;if(!items)return;
+    for(var i=0;i<items.length;i++){
+      if(items[i].type.indexOf('image')===0){loadFile(items[i].getAsFile());return}
+    }
+  });
+})();
+</script>
+</body>
+</html>
