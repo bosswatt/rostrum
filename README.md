@@ -2,6 +2,8 @@
 
 **[rostrumizer.com](https://rostrumizer.com/)**
 
+**[See an example](https://rostrumizer.com/demo.html)**
+
 Single-file HTML scene production toolkit. Vectorizes raster images into animated SVG scenes with camera control, dialog placement, and standalone HTML page export. Every output is a self-contained file — no dependencies, no build step, no server.
 
 ## Tools
