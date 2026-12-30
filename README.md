@@ -2,6 +2,8 @@
 
 **[rostrumizer.com](https://rostrumizer.com/)**
 
+**[Quick Start Guide](https://rostrumizer.com/quickstartguide.html)**
+
 **[Demo - Image with Text](https://rostrumizer.com/demo.html)**
 
 **[Demo - Text from Tool](https://rostrumizer.com/dialogdemo.html)**
